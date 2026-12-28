@@ -36,7 +36,20 @@ def path(item):
     return FOLDER / (urllib.parse.quote(item, safe="") + ".json.gz")
 
 
+FEED = {}       # item -> {time: row}, when rows come from the Cloudflare site instead of disk
+feed_time = 0   # when the feed was last updated
+
+
+def feed(item, numbers):
+    """Add rows from a flat list: time, then FIELDS, repeated."""
+    rows, n = FEED.setdefault(item, {}), len(FIELDS) + 1
+    for i in range(0, len(numbers), n):
+        rows[numbers[i]] = numbers[i:i + n]
+
+
 def read(item):
+    if FEED:
+        return [r for _, r in sorted(FEED.get(item, {}).items())]
     try:
         return json.loads(gzip.decompress(path(item).read_bytes()))
     except FileNotFoundError:
@@ -113,6 +126,8 @@ def download(items, days, now=None, progress=print):
 
 def newest():
     """When the history on disk was last updated (0 if there is none)."""
+    if FEED:
+        return feed_time
     return max((p.stat().st_mtime for p in FOLDER.glob("*.json.gz")), default=0)
 
 

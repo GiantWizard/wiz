@@ -13,6 +13,8 @@ won't tell you to outbid yourself. To use it from your phone at home, start it w
 `--host 0.0.0.0` and open `http://<your computer's IP>:8000`. There's no login, so don't
 put it on the open internet.
 
+To put it on the internet instead, see [On Cloudflare](#on-cloudflare).
+
 Or in the terminal:
 
     python3 flipper.py                                  # back in 3 hours, 5 minutes, 1B coins
@@ -37,8 +39,27 @@ the work.
 | Your time per visit | `profit.py`: `effort` |
 | Which flips to run together | `profit.py`: `choose` |
 | Price history | `history.py` |
-| Web page | `web.py`, `index.html` |
+| Web page | `index.html`, `service.py`, `web.py` |
+| Cloudflare site | `cloudflare/` |
 | Would it have worked? | `backtest.py` |
+
+## On Cloudflare
+
+The same page and the same Python, but the replaying happens in the visitor's browser,
+because a free Worker only gets 10 ms of computing time. The Worker just collects price
+history: 420 items, one request a second for half of each minute. If Coflnet refuses, it
+stops for a day.
+
+1. In the Cloudflare dashboard, open Workers & Pages, create a Worker by importing this
+   GitHub repository, and name it `bz-flipper`.
+2. Set the root directory to `bz-flipper/cloudflare` and the production branch to the one
+   this is on. Leave the deploy command as `npx wrangler deploy`.
+3. Deploy, then wait about 2 hours for the first 3 days of prices.
+
+Your settings and orders stay in your browser. Anyone with the link can use the page.
+Run `python3 build_items.py` now and then to refresh which items it follows.
+
+To try it locally: `cd cloudflare && npm install && npm run dev`.
 
 ## How it works
 

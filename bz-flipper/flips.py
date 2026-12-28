@@ -64,12 +64,12 @@ def without_own_item(plan):
 
 
 def find(items, recipes, ladders, start, stop, hours, tax=.0125, forge_slots=5, minutes=5,
-         max_depth=4, keep=400):
-    """Every option worth considering, as replayed Results."""
+         max_depth=4, keep=400, part=0, parts=1):
+    """Every option worth considering, as replayed Results. `parts` splits the work."""
     ranked = sorted(plans(quotes(items, start, stop, hours), recipes, hours, tax, forge_slots,
                           minutes, max_depth), key=lambda x: -x[1])
     out = []
-    for plan, _ in ranked[:keep]:
+    for plan, _ in ranked[:keep][part::parts]:
         for buy, sell in STYLES:
             base = without_own_item(plan) if buy == "instant" else plan
             if not base:
@@ -80,6 +80,8 @@ def find(items, recipes, ladders, start, stop, hours, tax=.0125, forge_slots=5, 
                     size = min(most, max(1.0, plan.size * k))
                     p = replace(base, size=size, buy=buy, sell=sell, eager=eager)
                     r = replay(p, items, ladders, start, stop, hours, tax)
-                    if r and r.expected > 0:
+                    if not r or r.profit_per_hour <= 0:
+                        break  # a loss at this size only gets worse at bigger ones
+                    if r.expected > 0:
                         out.append(r)
     return out

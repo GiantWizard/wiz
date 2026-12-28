@@ -3,6 +3,7 @@
 nothing needs touching until you're back. web.py shows the same thing in a browser."""
 
 import argparse
+import copy
 import json
 import math
 import time
@@ -41,7 +42,7 @@ def remember(placed):
 
 
 def without_yours(live, yours):
-    """Take the orders you placed last time out of the live book, or it would tell you to
+    """Changes `live`: takes the orders you placed last time out of the book, or you'd be told to
     outbid yourself. Returns {(item, side): price} for those still first in line."""
     first = {}
     for item, side, price in yours:
@@ -130,22 +131,31 @@ def placed(steps):
             for s in steps if s["do"].removeprefix("keep ") in sides]
 
 
-def plan(s, names=None, live=None):
-    """(your set, best single flips, steps per flip in the set) using live prices and the
-    history on disk."""
-    skip, book = set(s.skip), recipes.load()
-    book = {i: r for i, r in book.items() if i not in skip}
-    live = {i: p for i, p in (live or market.fetch()).items() if i not in skip}
-    first = without_yours(live, yours())
-    names = names or market.shortlist(live, book, s.tax, 10 ** 6)
+def prepare(s, names, live, orders):
+    """What's left to work with after your skips and your own orders are taken out."""
+    skip = set(s.skip)
+    book = {i: r for i, r in recipes.load().items() if i not in skip}
+    live = {i: copy.deepcopy(p) for i, p in live.items() if i not in skip}  # changed below
+    first = without_yours(live, orders)
+    return [i for i in names or live if i in live], book, live, first
+
+
+def search(s, names, live, orders, part=0, parts=1):
+    """Replay every flip on the history we have. `part` of `parts` shares the work."""
+    names, book, live, _ = prepare(s, names, live, orders)
     #  If the history is old, replay up to where it ends; live prices still decide the rest.
     end = min(time.time(), history.newest()) // history.STEP * history.STEP
-    items = history.load([i for i in names if i in live], end - DAYS * 86400 + 3600, end)
+    items = history.load(names, end - DAYS * 86400 + 3600, end)
     if not items:
-        raise RuntimeError("No price history yet. Give the download a few minutes.")
+        raise RuntimeError("No price history yet. Give the download a while.")
     found = flips.find(items, book, market.ladders(live), 0, len(next(iter(items.values())).offer) - 1,
-                       s.hours, s.tax, s.forge_slots, s.minutes, s.max_depth)
-    found = [r for r in found if margin_now(r.plan, live, s.tax) > 0]
+                       s.hours, s.tax, s.forge_slots, s.minutes, s.max_depth, part=part, parts=parts)
+    return [r for r in found if margin_now(r.plan, live, s.tax) > 0]
+
+
+def pick(s, names, live, orders, found):
+    """(your set, best single flips, steps per flip in the set)"""
+    _, book, live, first = prepare(s, names, live, orders)
     singles = {}
     for r in sorted(found, key=lambda r: -r.expected):
         if r.coins <= s.coins and r.slots <= s.slots and r.seconds <= s.minutes * 60:
@@ -185,7 +195,8 @@ def main():
         print(f"Warning: price history is {age:.0f} hours old, so trust these less.")
     print("Replaying flips...", flush=True)
     try:
-        chosen, singles, steps = plan(s, names)
+        live = market.fetch()
+        chosen, singles, steps = pick(s, names, live, yours(), search(s, names, live, yours()))
     except RuntimeError as exc:
         raise SystemExit(exc)
 

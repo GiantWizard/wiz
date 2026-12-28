@@ -66,13 +66,13 @@
 </main>
 <script>
 const $ = id => document.getElementById(id), form = $("settings");
-let skip = [];
+let skip = [], orders = [];  // orders: what you placed last visit
 try {
   const old = JSON.parse(localStorage.flipper || "{}");
-  skip = old.skip || [];
+  skip = old.skip || []; orders = old.orders || [];
   for (const [k, v] of Object.entries(old.form || {})) if (form.elements[k]) form.elements[k].value = v;
 } catch {}
-const save = () => localStorage.flipper = JSON.stringify({form: Object.fromEntries(new FormData(form)), skip});
+const save = () => localStorage.flipper = JSON.stringify({form: Object.fromEntries(new FormData(form)), skip, orders});
 
 // Everything goes in as text, never as HTML.
 function el(tag, props = {}, ...kids) {
@@ -137,10 +137,9 @@ function show(plan) {
   }
   if (plan.orders.length) {
     const done = el("button", {className: "main", type: "button"}, "I placed these orders");
-    done.onclick = async () => {
-      done.disabled = true;
-      try { await post("/api/placed", {orders: plan.orders}); done.textContent = "Saved. See you next visit."; }
-      catch (e) { done.disabled = false; done.textContent = e.message; }
+    done.onclick = () => {
+      orders = plan.orders; save();
+      done.disabled = true; done.textContent = "Saved. See you next visit.";
     };
     out.append(done, el("p", {className: "dim small"}, "Press this so your next list won't tell you to outbid yourself."));
   }
@@ -170,12 +169,15 @@ async function post(url, data) {
   return body;
 }
 
+// The Cloudflare site plans in your browser (planner.js); web.py does it on your computer.
+const makePlan = window.planInBrowser || (data => post("/api/plan", data));
+
 form.onsubmit = async e => {
   e.preventDefault();
   save();
   const f = Object.fromEntries(new FormData(form)), go = $("go");
   go.disabled = true; go.textContent = "Replaying flips";
-  try { show(await post("/api/plan", {...f, coins: f.coins * 1e6, tax: f.tax / 100, skip})); }
+  try { show(await makePlan({...f, coins: f.coins * 1e6, tax: f.tax / 100, skip, orders}, t => go.textContent = t)); }
   catch (err) { $("out").replaceChildren(el("p", {className: "warn"}, err.message)); }
   go.disabled = false; go.textContent = "Plan my visit";
 };
@@ -184,11 +186,11 @@ async function poll() {
   const s = $("status");
   try {
     const x = await (await fetch("/api/status")).json(), ago = Math.round((Date.now() / 1000 - x.updated) / 60);
-    s.textContent = `${x.message}. ` + (x.items ? `History for ${x.items} items, updated ${ago < 1 ? "just now" : ago < 120 ? ago + " min ago" : Math.round(ago / 60) + " hours ago"}.` : "The first download takes about 30 minutes.");
+    s.textContent = `${x.message}. ` + (x.items ? `History for ${x.items} items, updated ${ago < 1 ? "just now" : ago < 120 ? ago + " min ago" : Math.round(ago / 60) + " hours ago"}.` : "The first download takes a while.");
     s.classList.toggle("warn", x.refused || (x.items > 0 && ago > 180));
   } catch { s.textContent = "Can't reach the flipper. Is web.py still running?"; s.classList.add("warn"); }
 }
-skips(); poll(); setInterval(poll, 5000);
+skips(); poll(); setInterval(poll, window.planInBrowser ? 60000 : 5000);
 </script>
 </body>
 </html>

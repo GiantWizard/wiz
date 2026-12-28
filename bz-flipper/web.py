@@ -16,11 +16,10 @@ import flipper
 import history
 import market
 import recipes
+import service
 
 REFRESH = 3600         # seconds between history updates
 AFTER_REFUSAL = 86400  # if Coflnet refuses us, leave it alone for a day
-LIMITS = {"hours": (.5, 24), "minutes": (1, 60), "coins": (1e6, 1e12), "slots": (2, 28),
-          "forge_slots": (1, 7), "tax": (0, .1), "max_depth": (0, 6)}
 
 status = {"message": "Starting", "refused": False}
 planning = threading.Lock()  # planning is heavy, so one at a time
@@ -41,38 +40,10 @@ def keep_updated(items):
         time.sleep(wait)
 
 
-def settings(data):
-    """Settings from the page, with every number checked."""
-    values = {}
-    for name, (low, high) in LIMITS.items():
-        if name in data:
-            x = float(data[name])
-            if not low <= x <= high:
-                raise ValueError(f"{name.replace('_', ' ')} must be between {low:g} and {high:g}")
-            values[name] = int(x) if name in ("slots", "forge_slots", "max_depth") else x
-    return flipper.Settings(**values, skip=[str(i).upper() for i in data.get("skip", [])])
-
-
-def summary(r, steps=()):
-    p = r.plan
-    return dict(item=p.item, craft=p.depth, buy=p.buy, sell=p.sell, profit=r.expected, coins=r.coins,
-                slots=r.slots, seconds=r.seconds, up=sum(x > 0 for x in r.profits), visits=len(r.profits),
-                steps=steps)
-
-
 def make_plan(data):
     with planning:
-        chosen, singles, steps = flipper.plan(settings(data))
-    return dict(set=[summary(r, s) for r, s in zip(chosen, steps)], singles=[summary(r) for r in singles[:25]],
-                orders=[o for s in steps for o in flipper.placed(s)],
-                age=time.time() - history.newest())
-
-
-def save_orders(data):
-    orders = [[str(i), side, float(price)] for i, side, price in data["orders"]
-              if side in ("sell_summary", "buy_summary")]
-    flipper.remember(orders)
-    return dict(saved=len(orders))
+        live = market.fetch()
+        return service.answer(data, live, service.search(data, live))
 
 
 class Page(BaseHTTPRequestHandler):
@@ -93,13 +64,12 @@ class Page(BaseHTTPRequestHandler):
             self.reply(404, dict(error="not found"))
 
     def do_POST(self):
-        action = {"/api/plan": make_plan, "/api/placed": save_orders}.get(self.path)
         # Other websites can't send JSON here without permission we never give.
-        if not action or self.headers.get("Content-Type") != "application/json":
+        if self.path != "/api/plan" or self.headers.get("Content-Type") != "application/json":
             return self.reply(404, dict(error="not found"))
         try:
             size = min(int(self.headers.get("Content-Length", 0)), 1_000_000)
-            self.reply(200, action(json.loads(self.rfile.read(size))))
+            self.reply(200, make_plan(json.loads(self.rfile.read(size))))
         except (ValueError, KeyError, TypeError, RuntimeError, OSError) as exc:
             self.reply(400, dict(error=str(exc)))
 

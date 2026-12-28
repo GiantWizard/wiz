@@ -10,6 +10,7 @@ import competition
 import flipper
 import flips
 import history
+import service
 import web
 from history import Item, flow, on_grid
 from profit import Plan, Position, Result, choose, ladder_trade, replay
@@ -215,17 +216,26 @@ class Web(unittest.TestCase):
         level = lambda price: {"pricePerUnit": price, "amount": 5, "orders": 1}
         week = {"sellMovingWeek": 1e5, "buyMovingWeek": 1e5}
         live = {"X": {"sell_summary": [level(100)], "buy_summary": [level(200)], "quick_status": week}}
-        with mock.patch("history.read", return_value=rows), mock.patch("flipper.yours", return_value=[]), \
+        with mock.patch("history.read", return_value=rows), \
                 mock.patch("history.newest", return_value=rows[-1][0]):
-            chosen, singles, steps = flipper.plan(flipper.Settings(), live=live)
-        self.assertEqual([r.plan.item for r in chosen], ["X"])
-        self.assertEqual(steps[0][0]["do"], "collect")
+            found = service.search({}, live)
+            split = [r for part in range(3) for r in service.search({}, live, part, 3)]
+            plan = service.answer({}, live, found)
+        self.assertEqual([f["item"] for f in plan["set"]], ["X"])
+        self.assertEqual(plan["set"][0]["steps"][0]["do"], "collect")
+        self.assertEqual(len(split), len(found))
+
+    def test_history_from_the_site(self):
+        with mock.patch.dict(history.FEED, {}, clear=True):
+            history.feed("X", [600.0] + [2.0] * 10 + [300.0] + [1.0] * 10)
+            history.feed("X", [600.0] + [3.0] * 10)
+            self.assertEqual([r[:2] for r in history.read("X")], [[300, 1], [600, 3]])
 
     def test_settings_are_checked(self):
-        self.assertEqual(web.settings({"hours": "6", "slots": "28", "skip": ["x"]}),
+        self.assertEqual(service.settings({"hours": "6", "slots": "28", "skip": ["x"]}),
                          flipper.Settings(hours=6, slots=28, skip=["X"]))
         for bad in ({"hours": 0}, {"coins": "nan"}, {"slots": "lots"}):
-            self.assertRaises(ValueError, web.settings, bad)
+            self.assertRaises(ValueError, service.settings, bad)
 
     def test_serves_the_page_and_refuses_other_sites(self):
         server = web.ThreadingHTTPServer(("127.0.0.1", 0), web.Page)

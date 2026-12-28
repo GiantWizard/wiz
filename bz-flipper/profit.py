@@ -98,23 +98,24 @@ class Position:
         against you: you can't pump a price and then profit from it."""
         order, offer = competition.prices(self.items[x], i, self.plan.eager)
         up, down = self.mine.shift(x)
-        return (order, order * max(1, up)), (offer, offer * min(1, down))
+        return (order, order * up if up > 1 else order), (offer, offer * down if down < 1 else offer)
 
     def best(self, x, i):
         """Best (buy order, sell offer) right now, for instant trades."""
         up, down = self.mine.shift(x)
-        return self.items[x].order[i] * min(1, up), self.items[x].offer[i] * max(1, down)
+        order, offer = self.items[x].order[i], self.items[x].offer[i]
+        return order * up if up < 1 else order, offer * down if down > 1 else offer
 
     def margin(self, i):
         """(profit, cost) per unit if everything filled at this moment's prices."""
-        p = self.plan
-        cost = sum(k * (self.quote(x, i)[0][1] if p.buy == "order" else self.best(x, i)[1])
-                   for x, k in p.needs.items())
+        p, cost = self.plan, 0.0
+        for x, k in p.needs.items():
+            cost += k * (self.quote(x, i)[0][1] if p.buy == "order" else self.best(x, i)[1])
         out = self.quote(p.item, i)[1][1] if p.sell == "offer" else self.best(p.item, i)[0]
         return out * (1 - self.tax) - cost, cost
 
     def craft(self):
-        n = math.floor(min(self.parts[x] / k for x, k in self.plan.needs.items()) + 1e-6)
+        n = math.floor(min([self.parts[x] / k for x, k in self.plan.needs.items()]) + 1e-6)
         for x, k in self.plan.needs.items():
             self.parts[x] -= n * k
         self.forging.append((self.visits + self.plan.forge_visits, n))

@@ -84,12 +84,11 @@ class Footprint:
 
     def __init__(self, items, start, stop):
         self.items, self.start, self.stop = items, start, stop
-        self.usual, self.moved = {}, {}
+        self.usual, self.moved, self.shifts = {}, {}, {}
 
     def shift(self, name):
         """What to multiply (order prices, offer prices) by."""
-        a, b = self.moved.get(name, (0.0, 0.0))
-        return math.exp(a), math.exp(b)
+        return self.shifts.get(name, (1.0, 1.0))
 
     def trade(self, name, bought=0.0, sold=0.0, instant=False):
         """Record units you bought or sold, by order or instantly."""
@@ -110,4 +109,5 @@ class Footprint:
             orders, offers = ((orders - near, offers - near * self.OTHER_SIDE) if instant
                               else (orders - near * self.OTHER_SIDE, offers - near))
         cap = lambda x: max(-3.0, min(3.0, x))  # 20x either way: that flip is dead anyway
-        self.moved[name] = cap(orders), cap(offers)
+        self.moved[name] = orders, offers = cap(orders), cap(offers)
+        self.shifts[name] = math.exp(orders), math.exp(offers)
