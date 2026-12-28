@@ -1,103 +1,94 @@
 # bz-flipper
 
-A small, dependency-free (stdlib only) Hypixel SkyBlock Bazaar order-flipping
-tool. It's separate from the rest of this repo's pipeline (`backend/`,
-`server10/`, `fusion_dashboard/`) — no MEGA, no metrics history, no build
-step, just one Python file that talks directly to Hypixel's public bazaar
-endpoint.
+A Hypixel SkyBlock bazaar flipper for people who log in every few hours, not every few
+seconds. It gives you a to-do list for the next few minutes, chosen so nothing needs
+touching until you're back. Needs Python 3.9 or newer and nothing else.
 
-## Background: how Bazaar flipping actually works
+    python3 web.py                                      # opens http://localhost:8000
 
-Hypixel's bazaar endpoint (`GET https://api.hypixel.net/v2/skyblock/bazaar`,
-no API key required) returns, per item:
+Leave that running: it keeps prices fresh in the background (about 30 minutes the first
+time), so a new list takes under half a minute. Set your hours, minutes, coins and slots,
+tick off steps as you go, and press "I placed these orders" at the end so the next list
+won't tell you to outbid yourself. To use it from your phone at home, start it with
+`--host 0.0.0.0` and open `http://<your computer's IP>:8000`. There's no login, so don't
+put it on the open internet.
 
-- `buy_summary`: despite the name, this is the book of active **sell
-  orders** (asks) for that item — it's named for the action you'd take
-  (buying), not who placed the order. The top entry is the lowest ask,
-  i.e. the price you'd pay to instantly buy.
-- `sell_summary`: the book of active **buy orders** (bids) — again named
-  for the action (selling). The top entry is the highest bid, i.e. the
-  price you'd get for instantly selling.
-- `quick_status`: aggregate stats — `buyPrice`/`sellPrice` (weighted
-  averages of the summaries above), `buyOrders`/`sellOrders` (how many
-  distinct orders are sitting in each book — a proxy for how much
-  competition/undercutting you'll face), and `buyMovingWeek`/
-  `sellMovingWeek` (units transacted via each side over the last 7 days —
-  the best available proxy for how fast an order will actually fill).
+Or in the terminal:
 
-Since `ask > bid` normally (that gap is what market makers earn), the
-profitable play isn't to insta-buy then insta-sell — that loses money. It's
-to **place your own buy order slightly above the current top bid**, wait
-for someone to sell into it, then **place a sell order slightly below the
-current top ask**, waiting for someone to buy it. You collect the spread
-minus the two small undercuts. That's what this tool ranks: it is not a
-crafting/insta-flip arbitrage tool (see `backend/calculation_engine` for
-that instead).
+    python3 flipper.py                                  # back in 3 hours, 5 minutes, 1B coins
+    python3 flipper.py --hours 6 --coins 3000 --slots 28
+    python3 flipper.py --skip MARSHROOM TUNGSTEN_KEY    # things you can't or won't flip
+    python3 -m unittest
 
-## What the script does
+That updates prices first: about 30 minutes the first time, about 8 after that. Both
+use Coflnet's history at half its rate limit and stop if refused. `--items 200` halves
+the work.
 
-For every product it computes:
+## Where everything is
 
-- `buy_order_price` / `sell_order_price` — top bid/ask nudged by
-  `--undercut` coins, i.e. the orders you'd actually place.
-- `profit_per_item` — the spread you'd capture per unit after undercutting
-  and the ~1.25%/1% sell tax (`--tax-pct`). Buy orders aren't taxed; only
-  the sale leg is, whether it's an instant-sell or a filled sell offer.
-- `margin_pct` — that profit as a percentage of your buy-order price.
-- `volume_per_hour` — `min(buyMovingWeek, sellMovingWeek) / (7*24)`, a
-  liquidity floor: an item can't fill faster than the slower side of its
-  own market actually trades.
-- `capture_fraction` — `1 / (1 + bottleneck_competitors * competition_weight)`,
-  where `bottleneck_competitors` is the larger of the two order counts
-  competing against your buy leg and your sell leg. Raw volume only tells
-  you an item trades; it doesn't tell you *your* order gets a share of
-  that flow, since everyone else on a crowded book is also undercutting.
-  This discounts for that: it's ~1 on an empty book and shrinks as
-  competition grows. Tune the discount with `--competition-weight`
-  (0 disables it entirely).
-- `estimated_profit_per_hour` — `profit_per_item * volume_per_hour *
-  capture_fraction`. Still a ranking signal, not a guarantee — queue
-  position isn't simulated exactly, just approximated by order count.
+| What | Where |
+|---|---|
+| **Competition** while you're away | `competition.py`: `share`, `bought`, `sold` |
+| **What your own trades do to prices** | `competition.py`: `Footprint` |
+| **Direct flips and recipe trees** | `recipes.py`: `Trees`; `flips.py`: `find` |
+| **Deep-tree cost** | `profit.py`: `Position.craft` (waits for the slowest ingredient) |
+| **Profit per hour** | `profit.py`: `replay`, `Result.expected` |
+| Instant buys and sells, depth | `profit.py`: `ladder_trade` |
+| Your time per visit | `profit.py`: `effort` |
+| Which flips to run together | `profit.py`: `choose` |
+| Price history | `history.py` |
+| Web page | `web.py`, `index.html` |
+| Would it have worked? | `backtest.py` |
 
-Results are filtered by `--min-margin`, `--min-volume`, and optionally
-`--max-orders` (skip items with too much order-book competition to
-realistically stay at the top), then sorted by estimated profit/hour.
+## How it works
 
-## Running it
+1. **Trees.** For each item, find the cheapest mix of buying and crafting its ingredients.
+2. **Replay.** Run that flip over the past 3 days exactly as you would: visit, collect,
+   craft, list, order again, log off. Your order only fills while nobody has a better
+   price. Slow ingredients, prices that fall while you're away and spikes nobody trades
+   at all cost you in the replay, so they need no penalty formulas.
+3. **Rivals.** A replay can't show others answering your order, so fills are cut to what
+   real players got after taking the top spot (x0.75, or x0.6 when paying extra).
+4. **You.** What you buy, other buyers miss, so they bid higher; what you sell pushes
+   offers down. Taking an hour of an item's usual trades moves its price 0.2% (2%
+   spread) to 1.2% (60% spread), and it hadn't faded two days later, so it adds up. The
+   flipper also remembers the orders it gave you, so it never tells you to outbid
+   yourself.
+5. **Paying extra.** It also tries going 5% of the spread past the best price. Real
+   orders that did filled 37-50% more than ones 0.1 past it.
+6. **Luck.** Out of thousands of flips the best-looking are partly lucky, so erratic
+   ones are marked down (`Result.expected`).
+7. **Your set.** The best mix for your coins, order slots, minutes and forge.
 
-```
-python3 flipper.py                 # one-shot, prints a table to stdout
-python3 flipper.py --min-margin 2 --min-volume 50
-python3 flipper.py --serve --port 8080   # background refresh + web UI at / and JSON at /flips
-```
+## Backtest
 
-No install step — it only uses the Python standard library. Requires
-outbound HTTPS access to `api.hypixel.net`.
+Settings were tuned on 20-24 December 2026 and tested on 25-27 December. Coins per day,
+visiting around the clock for 5 minutes:
 
-Flags (`python3 flipper.py --help`):
+| Visit every | 1B coins, 14 slots | 3B coins, 28 slots | Margin x volume, 1B |
+|---|---|---|---|
+| 3 hours | 342M (predicted 341M) | 436M (predicted 436M) | 202M |
+| 6 hours | 239M (predicted 261M) | 332M (predicted 332M) | 90M |
+| 12 hours | 163M (predicted 171M) | not run | not run |
 
-| Flag | Default | Meaning |
-|---|---|---|
-| `--undercut` | `0.1` | Coins to undercut the top order by on each side |
-| `--min-margin` | `1.0` | Minimum profit margin, in percent |
-| `--min-volume` | `10.0` | Minimum units/hour traded on the thinner side |
-| `--max-orders` | `0` (off) | Skip items with more active orders than this |
-| `--competition-weight` | `0.1` | How hard order-book competition discounts est. profit/hour |
-| `--tax-pct` | `1.25` | Bazaar sell tax, percent (1.25 base, 1.0 with the Bazaar Flipper perk) |
-| `--limit` | `40` | Max rows shown |
-| `--serve` | off | Run an HTTP server instead of a single run |
-| `--refresh-seconds` | `30` | How often `--serve` re-polls Hypixel |
+The first, unseen test made 510M at 3 hours with 1B coins, but ignored how your own
+trades move prices. Adding that, and corrected forge handling, gave this table. The
+price effect was measured on the tuning days only, but the test days had been seen by then.
 
-## Caveats
+What this can't show:
 
-- This ranks by a simplified liquidity model; it doesn't simulate order
-  queue position, so a crowded book (`active_orders` high) will fill
-  slower than the estimate implies.
-- The sell tax is a flat `--tax-pct` on the sale leg; it doesn't model the
-  Bazaar Flipper perk's cost/eligibility or any other tax modifiers.
-- Not tested against live data in this session — outbound network access
-  to `api.hypixel.net` isn't available in this environment. The bazaar
-  response shape is stable and well documented (and matches the fields
-  already used in `server10/fetchur.py` and `backend/calculation_engine`
-  elsewhere in this repo), so pull the branch and run it locally to see
-  live results.
+- **Real rivals.** In the first test, if your orders filled half as often as assumed,
+  3-hour visits made 277M instead of 510M.
+- **Your real effect on prices.** It's an average over all items; yours may move more.
+- **Other weeks.** It's three days around Christmas.
+- **Every item.** 840 were tested, picked by how good they looked on 28 December, which
+  flatters the result somewhat. Price depth also came from that day.
+- **Your time.** Seconds per click and per inventory are guesses (top of `profit.py`).
+
+## Limits
+
+- Doesn't know what you've unlocked: needed collections are printed, use `--skip`.
+- The terminal version assumes you placed the orders it listed last time.
+- Doesn't know what you hold: "top up to" means including what you already have.
+- No auction house, shard fusion or combining enchanted books.
+- `recipes.json` is from December 2026. Refresh it with `build_recipes.py`.

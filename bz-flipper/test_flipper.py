@@ -1,0 +1,273 @@
+import random
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from unittest import mock
+
+import backtest
+import competition
+import flipper
+import flips
+import history
+import web
+from history import Item, flow, on_grid
+from profit import Plan, Position, Result, choose, ladder_trade, replay
+from recipes import Quote, Trees
+
+
+def item(order, offer, sold=0, bought=0, n=400):
+    """An item whose prices and trade speeds are constants or per-step lists."""
+    many = lambda x: list(x) if isinstance(x, (list, tuple)) else [x] * n
+    it = Item()
+    it.order, it.offer = many(order), many(offer)
+    it.order_low = it.order_high = it.order
+    it.offer_low = it.offer_high = it.offer
+    it.sold, it.bought = many(sold), many(bought)
+    return it
+
+
+def q(buy, sell, bought=100, sold=100):
+    return Quote(buy, sell, bought, sold)
+
+
+def way(recipes, quotes, name, **kw):
+    return Trees(recipes, quotes, tax=0, **kw).best(name)
+
+
+class History(unittest.TestCase):
+    def test_expiring_week_is_filled_from_neighbours(self):
+        self.assertEqual(flow([0, 10, 20, 5, 15]), [10, 10, 10, 10, 10])
+
+    def test_grid_uses_the_latest_row_and_rejects_holes(self):
+        row = lambda t, p: [t, p + 1, p, p + 1, p + 1, p, p, 0, 0, 0, 0]
+        it = on_grid([row(0, 5), row(290, 6), row(610, 7)], 0, 600)
+        self.assertEqual(it.order, [5, 6, 6])
+        self.assertIsNone(on_grid([row(0, 5)], 0, 36000))
+
+
+    def test_a_refusal_stops_every_later_request(self):
+        refuse = mock.Mock(side_effect=urllib.error.HTTPError("", 403, "blocked", None, None))
+        with mock.patch("urllib.request.urlopen", refuse), mock.patch("time.sleep"):
+            api = history.Coflnet()
+            self.assertIsNone(api.get("A", 0, 1))
+            self.assertIsNone(api.get("B", 0, 1))
+        self.assertEqual(refuse.call_count, 1)
+
+
+class Competition(unittest.TestCase):
+    def test_only_filled_while_nobody_is_better(self):
+        it = item([10, 10, 12, 12, 10, 10], 20, sold=100, n=6)
+        it.order_high = [10, 12, 12, 12, 10, 10]
+        got = competition.bought(it, 0, 4, 10.1, 1e9)
+        #  first step whole, second half, then buried
+        self.assertAlmostEqual(got, competition.REACTION * 150)
+        self.assertEqual(competition.bought(it, 0, 4, 12.1, 1e9), competition.REACTION * 400)
+        self.assertEqual(competition.bought(it, 0, 4, 12.1, 7), 7)
+
+    def test_selling_mirrors_buying(self):
+        it = item(5, [20, 20, 18, 18], bought=100, n=4)
+        it.offer_low = [20, 18, 18, 18]
+        self.assertAlmostEqual(competition.sold(it, 0, 3, 19.9, 1e9), competition.REACTION * 150)
+
+
+    def test_your_trades_move_prices_against_you_and_add_up(self):
+        mine = competition.Footprint({"X": item(10, 20, 100, 100)}, 0, 24)
+        mine.trade("X", bought=1200)
+        once = mine.shift("X")
+        self.assertGreater(once[0], 1.005)
+        self.assertGreater(once[0], once[1])
+        mine.trade("X", bought=1200)
+        self.assertAlmostEqual(mine.shift("X")[0], once[0] ** 2)
+        mine.trade("X", sold=5000)
+        self.assertLess(mine.shift("X")[1], 1)
+
+
+    def test_trading_what_nobody_trades_is_hopeless_not_a_crash(self):
+        mine = competition.Footprint({"X": item(10, 20)}, 0, 24)
+        mine.trade("X", bought=1e6, instant=True)
+        self.assertGreater(mine.shift("X")[1], 10)
+
+    def test_your_own_trades_never_help_you(self):
+        items = {"X": item(10, 20, 100, 100)}
+        for bought, sold in ((5000, 0), (0, 5000)):
+            mine = competition.Footprint(items, 0, 24)
+            mine.trade("X", bought=bought, sold=sold)
+            pos = Position(Plan("X", {"X": 1}, {}, 5), items, {}, 1, 0, mine)
+            order, offer = pos.quote("X", 0)
+            self.assertGreaterEqual(order[1], order[0])
+            self.assertLessEqual(offer[1], offer[0])
+            self.assertLessEqual(pos.best("X", 0)[0], 10)
+            self.assertGreaterEqual(pos.best("X", 0)[1], 20)
+
+
+class RecipeTrees(unittest.TestCase):
+    def test_direct_flip(self):
+        w = way({}, {"X": q(10, 20, 30, 50)}, "X")
+        self.assertEqual((w.units, w.profit, w.depth), (30, 300, 0))
+
+    def test_shared_ingredient_is_not_counted_twice(self):
+        recipes = {"TOP": {"makes": 1, "inputs": {"MID": 1, "RAW": 10}},
+                   "MID": {"makes": 1, "inputs": {"RAW": 10}}}
+        w = way(recipes, {"RAW": q(1, 1.1), "TOP": q(900, 1000, 0)}, "TOP")
+        self.assertAlmostEqual(w.units, 5)
+        self.assertEqual(w.depth, 2)
+
+    def test_splits_between_crafting_and_buying(self):
+        recipes = {"X": {"makes": 1, "inputs": {"R": 1}}}
+        w = way(recipes, {"X": q(10, 20, 30, 100), "R": q(5, 6, 40)}, "X")
+        self.assertAlmostEqual(w.units, 70)
+        self.assertAlmostEqual(w.profit, 40 * 15 + 30 * 10)
+
+    def test_loops_end(self):
+        recipes = {"A": {"makes": 9, "inputs": {"B": 1}}, "B": {"makes": 1, "inputs": {"A": 9}}}
+        way(recipes, {"A": q(1, 2), "B": q(9, 18)}, "B")
+
+
+class Profit(unittest.TestCase):
+    def flat(self, plan, items, ladders=None, visits=10):
+        pos = Position(plan, items, ladders or {}, 1, 0, competition.Footprint(items, 0, 12))
+        for v in range(visits):
+            pos.visit(v * 12)
+            pos.away(v * 12)
+        return pos
+
+    def test_direct_flip_buys_then_sells_next_visit(self):
+        items = {"X": item(10, 20, 100, 100)}
+        pos = self.flat(Plan("X", {"X": 1}, {}, 5), items, visits=1)
+        self.assertEqual(pos.sold, 0)
+        pos = self.flat(Plan("X", {"X": 1}, {}, 5), items)
+        self.assertGreater(pos.sold, 30)
+        #  never better than the prices before your own trades moved them
+        self.assertLess(pos.cash, pos.sold * 19.9 - (pos.sold + pos.made + pos.parts["X"]) * 10.1)
+
+    def test_craft_waits_for_its_slowest_ingredient(self):
+        items = {"A": item(1, 2, 100), "B": item(1, 2, 0.1), "X": item(50, 99, 0, 100)}
+        pos = self.flat(Plan("X", {"A": 1, "B": 1}, {"X": 1}, 5), items)
+        self.assertLessEqual(pos.sold + pos.made, 12)
+
+    def test_long_forge_jobs_are_not_ready_until_later(self):
+        items = {"A": item(1, 2, 100), "X": item(50, 99, 0, 100)}
+        plan = Plan("X", {"A": 1}, {"X": 1}, 5, forge_visits=3)
+        self.assertEqual(self.flat(plan, items, visits=4).sold, 0)
+        self.assertGreater(self.flat(plan, items, visits=6).sold, 0)
+
+    def test_set_shares_one_forge(self):
+        r = lambda i: Result(Plan(i, {i: 1}, {}, 1, forge=.6), 5, 1, 1, 1, 1)
+        self.assertEqual(len(choose([r("A"), r("B")], 99, 99, 99)), 1)
+
+    def test_never_instant_buys_the_item_it_sells(self):
+        p = flips.without_own_item(Plan("X", {"X": .5, "A": 1}, {"X": .5}, 4))
+        self.assertEqual((p.needs, p.crafts), ({"A": 2}, {"X": 1}))
+        self.assertIsNone(flips.without_own_item(Plan("X", {"X": 1}, {}, 4)))
+
+    def test_stops_buying_when_the_spread_closes(self):
+        items = {"X": item([10] * 24 + [30] * 376, [20] * 24 + [31] * 376, 100, 0)}
+        pos = Position(Plan("X", {"X": 1}, {}, 5), items, {}, 1, .0125, competition.Footprint(items, 0, 12))
+        pos.visit(0)
+        self.assertTrue(pos.orders)
+        items["X"].offer[24] = 30.1
+        pos.visit(24)
+        self.assertFalse(pos.orders)
+
+    def test_a_spike_nobody_trades_at_earns_nothing(self):
+        r = replay(Plan("X", {"X": 1}, {}, 5), {"X": item(10, 1e6, 100, 0)}, {}, 0, 300, 1, 0)
+        self.assertLessEqual(r.profit_per_hour, 0)
+
+    def test_instant_trades_walk_the_levels(self):
+        levels = [(1, 10), (.9, 10), (.1, 1000)]
+        self.assertEqual(ladder_trade(levels, 100, 15), (15, 1450))
+        self.assertEqual(ladder_trade(levels, 100, 500, floor=50), (20, 1900))
+
+    def test_set_fits_every_limit_and_shares_no_items(self):
+        r = lambda i, p, c, s, t, **needs: Result(Plan(i, needs or {i: 1}, {}, 1), p, c, s, t, 1)
+        flips_ = [r("A", 9, 60, 2, 10), r("B", 8, 60, 2, 10), r("C", 5, 40, 2, 10, A=1), r("D", 4, 40, 2, 10)]
+        self.assertEqual([x.plan.item for x in choose(flips_, 100, 4, 99)], ["A", "D"])
+        self.assertEqual(len(choose(flips_, 1e9, 99, 10)), 1)
+
+
+class YourOrders(unittest.TestCase):
+    def test_does_not_outbid_you(self):
+        level = lambda price, orders=1: {"pricePerUnit": price, "amount": 5, "orders": orders}
+        live = {"X": {"sell_summary": [level(10.1), level(9)], "buy_summary": [level(20), level(20.5), level(21)]},
+                "Y": {"sell_summary": [level(5, 2), level(4)], "buy_summary": [level(8)]}}
+        first = flipper.without_yours(live, [["X", "sell_summary", 10.1], ["X", "buy_summary", 20.5],
+                                             ["Y", "sell_summary", 5], ["GONE", "buy_summary", 1]])
+        self.assertEqual(first, {("X", "sell_summary"): 10.1})
+        self.assertEqual([x["pricePerUnit"] for x in live["X"]["sell_summary"]], [9])
+        self.assertEqual([x["pricePerUnit"] for x in live["X"]["buy_summary"]], [20, 21])
+        self.assertEqual(len(live["Y"]["sell_summary"]), 2)
+
+
+    def test_to_do_list_names_the_orders_to_remember(self):
+        level = lambda price: {"pricePerUnit": price, "amount": 5, "orders": 1}
+        live = {i: {"sell_summary": [level(10)], "buy_summary": [level(20)]} for i in "AX"}
+        r = Result(Plan("X", {"A": 2}, {"X": 1}, 4), 1, 1, 1, 1, 1)
+        steps = flipper.todo(r, live, {"X": {"makes": 1}}, 0, {("X", "buy_summary"): 19})
+        self.assertEqual([s["do"] for s in steps], ["collect", "craft", "keep sell offer", "buy order"])
+        self.assertEqual(flipper.placed(steps), [["X", "buy_summary", 19], ["A", "sell_summary", 10.1]])
+
+
+class Web(unittest.TestCase):
+    def test_old_history_still_gives_a_plan(self):
+        start = 1_000_000_200
+        rows = [[start + k * 300, 200, 100, 200, 200, 100, 100, 9, 9, 50 * k, 50 * k] for k in range(3 * 288 + 1)]
+        level = lambda price: {"pricePerUnit": price, "amount": 5, "orders": 1}
+        week = {"sellMovingWeek": 1e5, "buyMovingWeek": 1e5}
+        live = {"X": {"sell_summary": [level(100)], "buy_summary": [level(200)], "quick_status": week}}
+        with mock.patch("history.read", return_value=rows), mock.patch("flipper.yours", return_value=[]), \
+                mock.patch("history.newest", return_value=rows[-1][0]):
+            chosen, singles, steps = flipper.plan(flipper.Settings(), live=live)
+        self.assertEqual([r.plan.item for r in chosen], ["X"])
+        self.assertEqual(steps[0][0]["do"], "collect")
+
+    def test_settings_are_checked(self):
+        self.assertEqual(web.settings({"hours": "6", "slots": "28", "skip": ["x"]}),
+                         flipper.Settings(hours=6, slots=28, skip=["X"]))
+        for bad in ({"hours": 0}, {"coins": "nan"}, {"slots": "lots"}):
+            self.assertRaises(ValueError, web.settings, bad)
+
+    def test_serves_the_page_and_refuses_other_sites(self):
+        server = web.ThreadingHTTPServer(("127.0.0.1", 0), web.Page)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        url = f"http://127.0.0.1:{server.server_port}"
+        try:
+            self.assertIn(b"Plan my visit", urllib.request.urlopen(url).read())
+            form = urllib.request.Request(url + "/api/plan", b"{}", {"Content-Type": "text/plain"})
+            self.assertRaises(urllib.error.HTTPError, urllib.request.urlopen, form)
+        finally:
+            server.shutdown()
+            server.server_close()
+
+
+class Backtest(unittest.TestCase):
+    def market(self, seed, future=None):
+        rnd, items = random.Random(seed), {}
+        for name in "ABCDEF":
+            price = [1000 * rnd.uniform(1, 50)]
+            for _ in range(799):
+                price.append(price[-1] * rnd.uniform(.995, 1.005))
+            items[name] = item(price, [p * 1.1 for p in price], rnd.uniform(1, 20), rnd.uniform(1, 20), 800)
+        if future:
+            for it in items.values():
+                for f in ("order", "offer", "sold", "bought"):
+                    x = getattr(it, f)
+                    x[600:] = [v * future for v in x[600:]]
+        return items
+
+    def test_picking_cannot_see_the_future(self):
+        s = backtest.Setup(coins=1e7)
+        pick = lambda items: [(r.plan, r.profit_per_hour)
+                              for r in backtest.by_replay(items, {}, {}, 0, 600, s)]
+        self.assertTrue(pick(self.market(1)))
+        self.assertEqual(pick(self.market(1)), pick(self.market(1, future=7)))
+
+    def test_run_adds_up(self):
+        s = backtest.Setup(coins=1e7)
+        _, visits, made, _ = backtest.run(self.market(2), {}, {}, 300, 799, s, backtest.by_replay)
+        self.assertGreater(sum(visits), 0)
+        self.assertAlmostEqual(sum(visits), sum(made.values()), 3)
+
+
+if __name__ == "__main__":
+    unittest.main()
