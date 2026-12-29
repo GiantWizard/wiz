@@ -25,14 +25,14 @@ test("fetches the newest block first, then fills in older ones", () => {
 	assert.equal(choose(T, done), all[1]);
 	for (const b of all.slice(1)) done[b] = (b + 1) * 12 * H;
 	assert.equal(choose(T, done), null);
-	assert.equal(choose(T + H, done), all[0]); // an hour later it needs refreshing
+	assert.equal(choose(T + 2 * H, done), all[0]); // two hours later it needs refreshing
 	done[all[1]] -= 60; // an older block that was cut short gets finished
 	assert.equal(choose(T, done), all[1]);
 });
 
-test("everything is collected within two hours, without bursts", async () => {
+test("everything is collected within two and a half hours, without bursts", async () => {
 	const { store, asked, run } = setup(() => new Response("[]"));
-	for (let m = 0; m < 120; m++) {
+	for (let m = 0; m < 155; m++) {
 		const before = asked.length;
 		await run(T + m * 60);
 		assert.ok(asked.length - before <= 30);

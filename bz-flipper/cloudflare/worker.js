@@ -66,7 +66,7 @@ async function status(env) {
 		items: newest.filter(Boolean).length === batches ? list.items.length : newest.filter(Boolean).length * BATCH,
 		message: refused ? "Coflnet refused the download. Trying again within a day"
 			: segments.length < total ? `Collecting price history, ${Math.floor(100 * segments.length / total)}% done`
-			: "Prices update every hour",
+			: "Prices update about every 75 minutes",
 	};
 }
 

@@ -48,14 +48,14 @@ the work.
 
 The same page and the same Python, but the replaying happens in the visitor's browser,
 because a free Worker only gets 10 ms of computing time. The Worker just collects price
-history: 420 items, one request a second for half of each minute. If Coflnet refuses, it
+history: about 550 items, one request a second for half of each minute. If Coflnet refuses, it
 stops for a day.
 
 1. In the Cloudflare dashboard, open Workers & Pages, create a Worker by importing this
    GitHub repository, and name it `bz-flipper`.
 2. Set the root directory to `bz-flipper/cloudflare` and the production branch to the one
    this is on. Leave the deploy command as `npx wrangler deploy`.
-3. Deploy, then wait about 2 hours for the first 3 days of prices.
+3. Deploy, then wait about 2.5 hours for the first 3 days of prices.
 
 Your settings and orders stay in your browser. Anyone with the link can use the page.
 Run `python3 build_items.py` now and then to refresh which items it follows.

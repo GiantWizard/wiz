@@ -33,7 +33,7 @@
 			get("/api/status", "price history").then((r) => r.json()),
 			get("/items.json", "the item list").then((r) => r.json()),
 		]);
-		if (!status.segments.length) throw Error("No price history yet. It takes about 2 hours to collect after setting up.");
+		if (!status.segments.length) throw Error("No price history yet. It takes about 2.5 hours to collect after setting up.");
 		if (!threads.length) threads = Array.from({ length: count }, () => new Worker("/planner-worker.js", { type: "module" }));
 		const fresh = status.segments.filter((s) => !loaded.has(s.url))
 			.map((s) => ({ url: s.url, items: items.slice(s.batch * BATCH, (s.batch + 1) * BATCH) }));

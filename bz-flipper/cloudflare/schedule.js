@@ -1,7 +1,7 @@
 // Which stretch of price history to fetch next. Times are in seconds.
 export const BLOCK = 12 * 3600;
 export const DAYS = 3;
-const FRESH = 45 * 60; // refresh the newest block when it's older than this
+const FRESH = 70 * 60; // refresh the newest block when it's older than this
 
 export function blocks(time) {
 	const last = Math.floor(time / BLOCK), first = Math.floor((time - DAYS * 86400) / BLOCK);
