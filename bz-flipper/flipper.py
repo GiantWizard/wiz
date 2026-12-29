@@ -7,14 +7,14 @@ import copy
 import json
 import math
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import competition
 import flips
 import history
 import market
 import recipes
-from profit import MAX_ORDER, choose
+from profit import MAX_ORDER, choose, effort
 
 DAYS = 3  # of history to replay
 YOURS = history.FOLDER / "your_orders.json"  # what the last to-do list told you to place
@@ -22,7 +22,8 @@ YOURS = history.FOLDER / "your_orders.json"  # what the last to-do list told you
 
 @dataclass
 class Settings:
-    hours: float = 3          # until you log in again
+    hours: float = 3          # between check-ins
+    sleep: float = 0          # going to sleep: hours until the next check-in, if longer
     minutes: float = 5        # you want to spend now
     coins: float = 1e9
     slots: int = 14           # bazaar order slots
@@ -169,6 +170,23 @@ def search(s, names, live, orders, part=0, parts=1):
     return [r for r in found if margin_now(r.plan, live, s.tax, usual[r.plan.item]) > 0]
 
 
+def overnight(chosen, s):
+    """The same flips with bigger orders for a longer gap, as far as your coins and order
+    slots go. Forge slots are full either way."""
+    spare = s.coins - sum(r.coins for r in chosen)
+    slots = s.slots - sum(r.slots for r in chosen)
+    out = []
+    for r in chosen:  # best first
+        k = min(max(1, s.sleep / s.hours), 1 + spare / max(r.coins, 1))
+        plan = replace(r.plan, size=r.plan.size * k)
+        used, seconds = effort(plan)
+        if k > 1 and not plan.forge_jobs and used - r.slots <= slots:
+            spare, slots = spare - r.coins * (k - 1), slots - (used - r.slots)
+            r = replace(r, plan=plan, coins=r.coins * k, slots=used, seconds=seconds)
+        out.append(r)
+    return out
+
+
 def pick(s, names, live, orders, found):
     """(your set, best single flips, steps per flip in the set)"""
     _, book, live, first = prepare(s, names, live, orders)
@@ -176,7 +194,7 @@ def pick(s, names, live, orders, found):
     for r in sorted(found, key=lambda r: -r.expected):
         if r.coins <= s.coins and r.slots <= s.slots and r.seconds <= s.minutes * 60:
             singles.setdefault(r.plan.item, r)
-    chosen = choose(found, s.coins, s.slots, s.minutes * 60)
+    chosen = overnight(choose(found, s.coins, s.slots, s.minutes * 60), s)
     return chosen, list(singles.values()), [todo(r, live, book, s.tax, first) for r in chosen]
 
 
@@ -189,7 +207,8 @@ def text(n, s):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--hours", type=float, default=3, help="hours until you log in again")
+    ap.add_argument("--hours", type=float, default=3, help="hours between check-ins")
+    ap.add_argument("--sleep", type=float, default=0, help="going to sleep: hours until your next check-in")
     ap.add_argument("--minutes", type=float, default=5, help="minutes you want to spend now")
     ap.add_argument("--coins", type=float, default=1000, help="coins you have, in millions")
     ap.add_argument("--slots", type=int, default=14, help="bazaar order slots (14, 21 or 28)")
@@ -200,8 +219,8 @@ def main():
     ap.add_argument("--skip", nargs="*", default=[], help="items you can't or won't flip")
     ap.add_argument("--limit", type=int, default=15, help="rows in the list of single flips")
     args = ap.parse_args()
-    s = Settings(args.hours, args.minutes, args.coins * 1e6, args.slots, args.forge_slots, args.tax / 100,
-                 args.max_depth, [i.upper() for i in args.skip])
+    s = Settings(args.hours, args.sleep, args.minutes, args.coins * 1e6, args.slots, args.forge_slots,
+                 args.tax / 100, args.max_depth, [i.upper() for i in args.skip])
 
     names = market.shortlist(market.fetch(), recipes.load(), s.tax, args.items)
     print(f"Updating {DAYS} days of prices for {len(names)} items (the first run is slow)...", flush=True)
@@ -219,7 +238,7 @@ def main():
     print("\nBEST SINGLE FLIPS that fit your limits\n" + table(singles, args.limit))
     print(f"\nYOUR SET: {coins(sum(r.expected for r in chosen))}/hr expected, "
           f"{coins(sum(r.coins for r in chosen))} coins, {sum(r.slots for r in chosen)} slots, "
-          f"{sum(r.seconds for r in chosen) / 60:.1f} minutes, next visit in {s.hours:g}h\n" + table(chosen, 99))
+          f"{sum(r.seconds for r in chosen) / 60:.1f} minutes, next visit in {max(s.hours, s.sleep):g}h\n" + table(chosen, 99))
     for r, todos in zip(chosen, steps):
         print(f"\n{r.plan.item}  (about {coins(r.expected)}/hr)")
         print("\n".join(text(n, x) for n, x in enumerate(todos, 1)))

@@ -19,6 +19,7 @@ Or in the terminal:
 
     python3 flipper.py                                  # back in 3 hours, 5 minutes, 1B coins
     python3 flipper.py --hours 6 --coins 3000 --slots 28
+    python3 flipper.py --hours 7 --sleep 10             # last visit before bed
     python3 flipper.py --skip MARSHROOM TUNGSTEN_KEY    # things you can't or won't flip
     python3 -m unittest
 
@@ -102,6 +103,19 @@ visiting around the clock (margin x volume, the usual ranking, made 119M in the 
 | 6 hours | 15 | 282M (predicted 245M) | not run |
 
 Only a few combinable books had history then, and fusions weren't included.
+
+With fewer check-ins, on 24-29 December (20 minutes each, coins per day):
+
+| Check-ins a day | 1B coins, 14 slots | 3B coins, 28 slots |
+|---|---|---|
+| 1 | 40M | 69M |
+| 2, every 12 hours | 185M | 252M |
+| 3, 7 hours apart and 10 asleep | 223M | 360M |
+
+Order slots matter most: 3 check-ins with 3B coins but only 14 slots made 207M. The sleep
+option (`--sleep 10`) enlarges the last orders of the day as far as your coins allow, which
+added about 1%. Bidding deeper into the spread, a week of history instead of three days
+and searching more flips didn't help with 2 check-ins.
 
 The first, unseen test made 510M at 3 hours with 1B coins, but ignored how your own
 trades move prices. Adding that, forge limits and the fake demand check gave this table.

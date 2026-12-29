@@ -51,12 +51,13 @@
   <div class="dim small" id="status" role="status">Connecting</div>
 
   <form id="settings">
-    <label>Back in (hours)<input name="hours" type="number" min="0.5" max="24" step="0.5" value="3"></label>
-    <label>Time now (minutes)<input name="minutes" type="number" min="1" max="60" value="5"></label>
+    <label>Check in every (hours)<input name="hours" type="number" min="0.5" max="24" step="0.5" value="7"></label>
+    <label>Minutes per check-in<input name="minutes" type="number" min="1" max="60" value="20"></label>
     <label>Coins (millions)<input name="coins" type="number" min="1" max="1000000" value="1000"></label>
     <label>Order slots<select name="slots"><option>14<option>21<option>28</select></label>
     <label>Forge slots<input name="forge_slots" type="number" min="1" max="7" value="5"></label>
     <label>Sell tax<select name="tax"><option value="1.25">1.25%<option value="1.125">1.125%<option value="1">1%</select></label>
+    <label>Going to sleep?<select name="sleep"><option value="0">No<option value="6">For 6 hours<option value="7">For 7 hours<option value="8">For 8 hours<option value="9">For 9 hours<option value="10">For 10 hours<option value="12">For 12 hours</select></label>
     <button class="main" id="go">Plan my visit</button>
   </form>
   <div class="skips small" id="skips"></div>
@@ -72,6 +73,7 @@ try {
   skip = old.skip || []; orders = old.orders || [];
   for (const [k, v] of Object.entries(old.form || {})) if (form.elements[k]) form.elements[k].value = v;
 } catch {}
+form.elements.sleep.value = "0";  // sleep is only ever for this one list
 const save = () => localStorage.flipper = JSON.stringify({form: Object.fromEntries(new FormData(form)), skip, orders});
 
 // Everything goes in as text, never as HTML.
@@ -131,9 +133,10 @@ function stepRow(s) {
   return row;
 }
 
-function show(plan) {
+function show(plan, asleep) {
   const sum = k => plan.set.reduce((a, f) => a + f[k], 0), out = $("out");
-  out.replaceChildren(el("h2", {}, "Your visit"));
+  out.replaceChildren(el("h2", {}, asleep ? "Your list before bed" : "Your visit"));
+  if (asleep && plan.set.length) out.append(el("p", {className: "dim small"}, "Your usual flips, with bigger orders where your coins allow."));
   if (plan.age > 3 * 3600) out.append(el("p", {className: "warn"}, `Price history is ${Math.round(plan.age / 3600)} hours old, so trust these less.`));
   if (!plan.set.length) out.append(el("p", {}, "Nothing worth doing with these settings. Try more minutes, coins or slots."));
   else out.append(el("p", {className: "num"}, `About ${big(sum("profit"))} an hour until you're back. Uses ${big(sum("coins"))} coins, ` +
@@ -188,7 +191,7 @@ form.onsubmit = async e => {
   save();
   const f = Object.fromEntries(new FormData(form)), go = $("go");
   go.disabled = true; go.textContent = "Replaying flips";
-  try { show(await makePlan({...f, coins: f.coins * 1e6, tax: f.tax / 100, skip, orders}, t => go.textContent = t)); }
+  try { const asleep = +f.sleep > +f.hours; show(await makePlan({...f, coins: f.coins * 1e6, tax: f.tax / 100, skip, orders}, t => go.textContent = t), asleep); }
   catch (err) { $("out").replaceChildren(el("p", {className: "warn"}, err.message)); }
   go.disabled = false; go.textContent = "Plan my visit";
 };

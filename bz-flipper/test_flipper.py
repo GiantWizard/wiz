@@ -1,6 +1,7 @@
 import random
 import threading
 import unittest
+from dataclasses import replace
 import urllib.error
 import urllib.request
 from unittest import mock
@@ -263,6 +264,14 @@ class Web(unittest.TestCase):
         r = replay(Plan("X", {"X": 1}, {}, 50, sell="npc", npc=100), {"X": flat}, {}, 0, n - 1, 3, .0125)
         self.assertEqual(r.slots, 1)
         self.assertGreater(r.profit_per_hour, 0)
+
+    def test_bedtime_orders_grow_only_as_far_as_coins_allow(self):
+        flip = lambda name, **k: Result(Plan(name, {name: 1}, {}, 100, **k), 10, 200e6, 2, 24, 1)
+        s = flipper.Settings(hours=4, sleep=8, coins=500e6, slots=8)
+        a, b, forge = flipper.overnight([flip("A"), flip("B"), flip("C", forge_jobs=1)], replace(s, coins=900e6))
+        self.assertEqual((a.plan.size, b.plan.size, forge.plan.size), (200, 150, 100))
+        self.assertLessEqual(a.coins + b.coins + forge.coins, 900e6)
+        self.assertEqual(flipper.overnight([flip("A")], replace(s, sleep=0))[0].plan.size, 100)
 
     def test_lists_ask_for_whole_crafts(self):
         order = Plan("X", {"A": 4, "B": 64}, {"X": 1}, 23.17)
