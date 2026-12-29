@@ -41,6 +41,7 @@ the work.
 | Price history | `history.py` |
 | Web page | `index.html`, `service.py`, `web.py` |
 | Cloudflare site | `cloudflare/` |
+| Which books combine | `build_books.py` |
 | Would it have worked? | `backtest.py` |
 
 ## On Cloudflare
@@ -64,6 +65,8 @@ To try it locally: `cd cloudflare && npm install && npm run dev`.
 ## How it works
 
 1. **Trees.** For each item, find the cheapest mix of buying and crafting its ingredients.
+   Crafting includes the forge, combining books in an anvil and, as a side option, shard
+   fusion. It can also sell to NPCs, within their 500M a day.
 2. **Replay.** Run that flip over the past 3 days exactly as you would: visit, collect,
    craft, list, order again, log off. Your order only fills while nobody has a better
    price. Slow ingredients, prices that fall while you're away and spikes nobody trades
@@ -78,6 +81,8 @@ To try it locally: `cd cloudflare && npm install && npm run dev`.
 5. **Fake demand.** Some items' trades are the same units bought and sold in matching
    bursts while the listed offers sit untouched. Those buyers were never going to reach
    you, so such trades are ignored (`competition.py`: `matched`).
+   **Pumped prices.** An asking price 65-170% above its 3-day norm was down 26% a day
+   later, so jumps are only partly believed (`likely_offer`).
 6. **Paying extra.** It also tries going 5% of the spread past the best price. Real
    orders that did filled 37-50% more than ones 0.1 past it.
 7. **Luck.** Out of thousands of flips the best-looking are partly lucky, so erratic
@@ -87,13 +92,16 @@ To try it locally: `cd cloudflare && npm install && npm run dev`.
 ## Backtest
 
 Settings were tuned on 20-24 December 2026 and tested on 25-27 December. Coins per day,
-visiting around the clock for 5 minutes:
+visiting around the clock (margin x volume, the usual ranking, made 119M in the first row):
 
-| Visit every | 1B coins, 14 slots | 3B coins, 28 slots | Margin x volume, 1B |
+| Visit every | Minutes per visit | 1B coins, 14 slots | 3B coins, 28 slots |
 |---|---|---|---|
-| 3 hours | 318M (predicted 262M) | 394M (predicted 352M) | 119M |
-| 6 hours | 206M (predicted 190M) | 271M (predicted 247M) | 41M |
-| 12 hours | 143M (predicted 116M) | not run | not run |
+| 3 hours | 5 | 318M (predicted 262M) | 394M (predicted 352M) |
+| 3 hours | 10 | 368M (predicted 313M) | 562M (predicted 493M) |
+| 3 hours | 20 | 433M (predicted 396M) | 653M (predicted 587M) |
+| 6 hours | 15 | 282M (predicted 245M) | not run |
+
+Only a few combinable books had history then, and fusions weren't included.
 
 The first, unseen test made 510M at 3 hours with 1B coins, but ignored how your own
 trades move prices. Adding that, forge limits and the fake demand check gave this table.
@@ -115,5 +123,8 @@ What this can't show:
 - Doesn't know what you've unlocked: needed collections are printed, use `--skip`.
 - The terminal version assumes you placed the orders it listed last time.
 - Doesn't know what you hold: "top up to" means including what you already have.
-- No auction house, shard fusion or combining enchanted books.
-- `recipes.json` is from December 2026. Refresh it with `build_recipes.py`.
+- No auction house.
+- Shard fusions come from 2025 recipes and are unconfirmed: check the machine's preview.
+- Combining a book is assumed to take 3 seconds (`PER_COMBINE` in `profit.py`).
+- Recipes, books, fusions and NPC prices are from December 2026. Refresh them with
+  `build_recipes.py`, `build_books.py`, `build_fusions.py` and `build_npc.py`.

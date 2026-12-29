@@ -23,6 +23,7 @@ PER_ORDER = 12       # collect and re-place one order
 PER_CRAFT = 8        # open one recipe and craft it
 PER_LOAD = 10        # move one inventory of 36 stacks
 PER_FORGE_JOB = 6
+PER_COMBINE = 3      # two books into the anvil, or one shard fusion
 
 
 @dataclass
@@ -32,7 +33,9 @@ class Plan:
     crafts: dict             # item -> times crafted per unit made
     size: float              # units to aim for per visit
     buy: str = "order"       # "order" or "instant"
-    sell: str = "offer"      # "offer" or "instant"
+    sell: str = "offer"      # "offer", "instant" or "npc"
+    npc: float = 0.0         # NPC price per unit
+    npc_share: float = 0.0   # share of a visit's part of the daily NPC limit, per unit
     eager: bool = False      # go 5% of the spread past the best price, not just 0.1
     forge_jobs: float = 0.0  # per unit made
     forge: float = 0.0       # share of all your forge slots used per unit made
@@ -123,6 +126,8 @@ class Position:
         p, cost = self.plan, 0.0
         for x, k in p.needs.items():
             cost += k * (self.quote(x, i)[0][1] if p.buy == "order" else self.best(x, i)[1])
+        if p.sell == "npc":
+            return p.npc - cost, cost
         out = self.quote(p.item, i)[1][1] if p.sell == "offer" else self.best(p.item, i)[0]
         return out * (1 - self.tax) - cost, cost
 
@@ -168,6 +173,9 @@ class Position:
             self.made, self.sold = self.made - n, self.sold + n
             self.cash += coins * (1 - self.tax)
             self.mine.trade(p.item, sold=n, instant=True)
+        if p.sell == "npc":
+            n = math.floor(self.made)
+            self.made, self.sold, self.cash = self.made - n, self.sold + n, self.cash + n * p.npc
         self.offer = self.quote(p.item, i)[1]
 
     def away(self, i):
@@ -197,16 +205,29 @@ class Position:
                 + sum(n * self.best(x, i)[0] for x, n in self.parts.items()))
 
 
+def is_book(item):
+    return item.startswith("ENCHANTMENT_")
+
+
+def by_hand(item):
+    """Made one at a time: books in the anvil, shards in the fusion machine."""
+    return is_book(item) or item.startswith("SHARD_")
+
+
 def effort(plan):
     """(order slots, seconds of your time) per visit."""
     orders = [plan.size * k for k in plan.needs.values()] if plan.buy == "order" else []
     if plan.sell == "offer":
         orders.append(plan.size)
     slots = sum(math.ceil(n / MAX_ORDER) for n in orders)
-    moved = plan.size * (1 + sum(plan.needs.values())) / (36 * 64)
+    # Books don't stack, so they fill an inventory 64 times as fast.
+    moved = plan.size * sum(n * (64 if is_book(i) else 1)
+                            for i, n in [(plan.item, 1), *plan.needs.items()]) / (36 * 64)
+    combines = plan.size * sum(n for i, n in plan.crafts.items() if by_hand(i))
+    recipes = sum(not by_hand(i) for i in plan.crafts)
     jobs = plan.size * plan.forge_jobs
-    clicks = slots + (len(plan.needs) if plan.buy == "instant" else 0) + (plan.sell == "instant")
-    return slots, (clicks * PER_ORDER + len(plan.crafts) * PER_CRAFT + moved * PER_LOAD
+    clicks = slots + (len(plan.needs) if plan.buy == "instant" else 0) + (plan.sell != "offer")
+    return slots, (clicks * PER_ORDER + recipes * PER_CRAFT + combines * PER_COMBINE + moved * PER_LOAD
                    + jobs * PER_FORGE_JOB)
 
 
@@ -242,10 +263,10 @@ def choose(results, coins, slots, seconds):
     grid = [(a, b, c) for a in (0, .2, .5, 1) for b in (0, .2, .5, 1) for c in (0, .2, .5, 1) if a + b + c]
     for a, b, c in grid:
         price = lambda r: a * r.coins / coins + b * r.slots / slots + c * r.seconds / seconds + 1e-3
-        picked, busy, left = [], set(), [coins, slots, seconds, 1.001]
+        picked, busy, left = [], set(), [coins, slots, seconds, 1.001, 1.001]
         for r in sorted(results, key=lambda r: -r.expected / price(r)):
             uses = set(r.plan.needs) | {r.plan.item}
-            cost = (r.coins, r.slots, r.seconds, r.plan.size * r.plan.forge)
+            cost = (r.coins, r.slots, r.seconds, r.plan.size * r.plan.forge, r.plan.size * r.plan.npc_share)
             if r.expected > 0 and not uses & busy and all(x <= y for x, y in zip(cost, left)):
                 picked.append(r)
                 busy |= uses

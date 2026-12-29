@@ -6,14 +6,16 @@ import urllib.request
 from unittest import mock
 
 import backtest
+import build_books
 import competition
 import flipper
 import flips
 import history
+import recipes
 import service
 import web
 from history import Item, flow, on_grid
-from profit import Plan, Position, Result, choose, ladder_trade, replay
+from profit import PER_COMBINE, Plan, Position, Result, choose, effort, ladder_trade, replay
 from recipes import Quote, Trees
 
 
@@ -224,6 +226,43 @@ class Web(unittest.TestCase):
         self.assertEqual([f["item"] for f in plan["set"]], ["X"])
         self.assertEqual(plan["set"][0]["steps"][0]["do"], "collect")
         self.assertEqual(len(split), len(found))
+
+    def test_a_pumped_price_is_not_believed(self):
+        self.assertEqual(competition.likely_offer(100, 100), 100)
+        self.assertEqual(competition.likely_offer(80, 100), 80)
+        self.assertLess(competition.likely_offer(300, 100), 190)
+        level = lambda price: {"pricePerUnit": price, "amount": 5, "orders": 1}
+        live = {"X": {"sell_summary": [level(190)], "buy_summary": [level(300)]}}
+        plan = Plan("X", {"X": 1}, {}, 1)
+        self.assertGreater(flipper.margin_now(plan, live, 0), 0)
+        self.assertLess(flipper.margin_now(plan, live, 0, usual=100), 0)
+
+    def test_books_combine_where_supply_matches_demand(self):
+        wise = [(80309, 13771), (28914, 3796), (345, 152), (135, 198), (2522, 9896)]
+        self.assertAlmostEqual(build_books.balance(wise), 1, places=1)
+        self.assertEqual(build_books.balance([(0, 0)] * 5 + [(1200, 1500), (10, 464)]), 0)
+
+    def test_combining_is_one_step_and_costs_time(self):
+        book, live = recipes.load(), {}
+        level = lambda price: {"pricePerUnit": price, "amount": 5, "orders": 1}
+        for n in (1, 5):
+            live[f"ENCHANTMENT_ULTIMATE_WISE_{n}"] = {"sell_summary": [level(100)], "buy_summary": [level(9000)]}
+        name = "ENCHANTMENT_ULTIMATE_WISE_{}".format
+        plan = Plan(name(5), {name(1): 16}, {name(5): 1, name(4): 2, name(3): 4, name(2): 8}, 2, depth=4)
+        steps = flipper.todo(Result(plan, 1, 1, 2, 1, 1), live, book, 0, {})
+        self.assertEqual([s["do"] for s in steps], ["collect", "combine", "sell offer", "buy order"])
+        self.assertIn("15 anvil", steps[1]["note"])
+        self.assertGreater(effort(plan)[1], 2 * 15 * PER_COMBINE)
+
+    def test_npc_sales_need_no_buyer(self):
+        n = 3 * 288 + 1
+        flat = Item()
+        flat.order = flat.order_low = flat.order_high = [90.0] * n
+        flat.offer = flat.offer_low = flat.offer_high = [120.0] * n
+        flat.bought, flat.sold = [0.0] * n, [100.0] * n
+        r = replay(Plan("X", {"X": 1}, {}, 50, sell="npc", npc=100), {"X": flat}, {}, 0, n - 1, 3, .0125)
+        self.assertEqual(r.slots, 1)
+        self.assertGreater(r.profit_per_hour, 0)
 
     def test_lists_ask_for_whole_crafts(self):
         order = Plan("X", {"A": 4, "B": 64}, {"X": 1}, 23.17)

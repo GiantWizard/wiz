@@ -8,12 +8,12 @@ from recipes import Quote, Trees
 URL = "https://api.hypixel.net/v2/skyblock/bazaar"
 
 
-def fetch():
+def fetch(everything=False):
     """item -> live data. The API names things by YOUR instant action, so
     sell_summary = players' buy orders and buy_summary = players' sell offers."""
     with urllib.request.urlopen(URL, timeout=20) as resp:
         products = json.load(resp)["products"]
-    return {i: p for i, p in products.items() if p["sell_summary"] and p["buy_summary"]}
+    return {i: p for i, p in products.items() if everything or p["sell_summary"] and p["buy_summary"]}
 
 
 def ladders(products):

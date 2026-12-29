@@ -65,8 +65,8 @@ def table(results, limit):
     rows = [("Item", "How", "Profit/hr", "Coins", "Slots", "Your time", "Visits up")]
     for r in results[:limit]:
         p = r.plan
-        how = (f"craft x{p.depth}" if p.crafts else "direct") + (", instant-" + ("buy" if p.buy == "instant" else "sell")
-                                                              if "instant" in (p.buy, p.sell) else "")
+        how = ((f"craft x{p.depth}" if p.crafts else "direct") + (", instant-buy" if p.buy == "instant" else "")
+               + {"offer": "", "instant": ", instant-sell", "npc": ", sell to NPC"}[p.sell])
         rows.append((p.item, how, coins(r.expected), coins(r.coins), str(r.slots), f"{r.seconds:.0f}s",
                      f"{sum(x > 0 for x in r.profits)}/{len(r.profits)}"))
     widths = [max(map(len, c)) for c in zip(*rows)]
@@ -81,11 +81,13 @@ def quote(product, eager):
     return competition.prices(now, 0, eager)
 
 
-def margin_now(plan, live, tax):
-    """Share of the cost you'd make at live prices."""
+def margin_now(plan, live, tax, usual=math.inf):
+    """Share of the cost you'd make at live prices. `usual` is the item's normal asking price."""
     cost = sum(k * (quote(live[x], plan.eager)[0] if plan.buy == "order"
                     else live[x]["buy_summary"][0]["pricePerUnit"]) for x, k in plan.needs.items())
-    out = (quote(live[plan.item], plan.eager)[1] if plan.sell == "offer"
+    if plan.sell == "npc":
+        return plan.npc / cost - 1
+    out = (competition.likely_offer(quote(live[plan.item], plan.eager)[1], usual) if plan.sell == "offer"
            else live[plan.item]["sell_summary"][0]["pricePerUnit"])
     return out * (1 - tax) / cost - 1
 
@@ -111,12 +113,25 @@ def todo(r, live, book, tax, first):
             buys.append(order("buy order", item, "sell_summary", quote(live[item], p.eager)[0], want, split))
         else:
             buys.append(step("instant-buy", item, want, live[item]["buy_summary"][0]["pricePerUnit"], "price of the best offer"))
+    anvil = [i for i in p.crafts if book[i].get("combine")]
+    if anvil:  # one step, however many levels it goes through
+        made = p.item if p.item in anvil else anvil[0]
+        each = sum(p.crafts[i] for i in anvil) / p.crafts[made]
+        crafts.append(step("combine", made, p.crafts[made] * p.crafted, note=f"about {each:.0f} anvil combines each"))
     for item in reversed(list(p.crafts)):  # ingredients before what they go into
+        if item in anvil:
+            continue
         need = book[item].get("requires", "").replace("Requires: ", "")
-        crafts.append(step("forge" if "forge_seconds" in book[item] else "craft", item,
-                           p.crafts[item] * p.crafted * book[item]["makes"], note=need and f"needs {need}"))
+        do = "forge" if "forge_seconds" in book[item] else "fuse" if "fuse" in book[item] else "craft"
+        note = need and f"needs {need}"
+        if do == "fuse":
+            parts = " + ".join(f"{n} {i[6:].replace('_', ' ').title()}" for i, n in book[item]["inputs"].items())
+            note = f"{parts}; old recipe, so check the machine's preview before buying"
+        crafts.append(step(do, item, p.crafts[item] * p.crafted * book[item]["makes"], note=note))
     if p.sell == "offer":
         sell = order("sell offer", p.item, "buy_summary", quote(live[p.item], p.eager)[1])
+    elif p.sell == "npc":
+        sell = step("npc-sell", p.item, price=p.npc, note="any NPC shop")
     else:
         sell = step("instant-sell", p.item, price=live[p.item]["sell_summary"][0]["pricePerUnit"], note="best buy order")
     if p.buy == "instant":  # bought now, so usable now
@@ -150,7 +165,8 @@ def search(s, names, live, orders, part=0, parts=1):
         raise RuntimeError("No price history yet. Give the download a while.")
     found = flips.find(items, book, market.ladders(live), 0, len(next(iter(items.values())).offer) - 1,
                        s.hours, s.tax, s.forge_slots, s.minutes, s.max_depth, part=part, parts=parts)
-    return [r for r in found if margin_now(r.plan, live, s.tax) > 0]
+    usual = {i: competition.usual_offer(x, 0, len(x.offer)) for i, x in items.items()}
+    return [r for r in found if margin_now(r.plan, live, s.tax, usual[r.plan.item]) > 0]
 
 
 def pick(s, names, live, orders, found):

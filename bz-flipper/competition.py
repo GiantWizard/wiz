@@ -11,6 +11,7 @@ history. What isn't is rivals reacting to YOU, which REACTION covers.
 """
 
 import math
+from statistics import median
 
 STEP_PRICE = 0.1   # smallest price step
 
@@ -18,6 +19,7 @@ STEP_PRICE = 0.1   # smallest price step
 # players got after taking the top spot on the same items (4 days, ~420 items):
 REACTION = 0.75        # going 0.1 past the best price (measured 0.75-0.93)
 REACTION_EAGER = 0.6   # going EAGER of the spread past it (0.55 buying, 0.76 selling).
+PUMP_KEPT = 0.55       # share of a jump in the asking price (in log terms) left a day later
 EAGER = 0.05           # Fills ~30-50% more than 0.1 past, for 5% of the spread per side.
 
 
@@ -25,6 +27,18 @@ def prices(item, i, eager):
     """(your buy order, your sell offer) placed at step i."""
     extra = STEP_PRICE + (EAGER * max(0.0, item.offer[i] - item.order[i]) if eager else 0)
     return item.order[i] + extra, item.offer[i] - extra
+
+
+def usual_offer(item, start, stop):
+    return median(item.offer[start:stop:6])
+
+
+def likely_offer(offer, usual):
+    """What an asking price is worth to you once your goods are ready. One that jumped
+    above its 3-day norm, by manipulation or not, falls back: 65-170% above, it was down
+    26% a day later, and further above, 48% (840 items, 23-27 December). High buy orders
+    mostly held, and low prices didn't bounce much, so only this case counts."""
+    return offer if offer <= usual else usual * (offer / usual) ** PUMP_KEPT
 
 
 def matched(bought, sold, window=3):

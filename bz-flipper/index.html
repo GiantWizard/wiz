@@ -98,12 +98,15 @@ function nice(id) {
 }
 const big = x => x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? (x / 1e6).toFixed(1) + "M" : x >= 1e3 ? (x / 1e3).toFixed(0) + "k" : x.toFixed(0);
 const exact = x => x.toLocaleString("en-US", {minimumFractionDigits: 1, maximumFractionDigits: 1});
-const how = f => (f.craft ? "Craft" : "Direct") + (f.buy == "instant" ? ", instant-buy" : "") + (f.sell == "instant" ? ", instant-sell" : "");
+const how = f => (f.craft ? "Craft" : "Direct") + (f.buy == "instant" ? ", instant-buy" : "") + ({instant: ", instant-sell", npc: ", sell to NPC"}[f.sell] || "");
 
 const DO = {
   "collect": s => "Collect everything that filled",
   "craft": s => `Craft up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
   "forge": s => `Forge up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+  "combine": s => `Combine books into up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+  "fuse": s => `Fuse up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+  "npc-sell": s => `Sell your ${nice(s.item)} to an NPC`,
   "sell offer": s => `Sell offer: all your ${nice(s.item)}`,
   "keep sell offer": s => `Sell offer: leave your ${nice(s.item)} offer up`,
   "instant-sell": s => `Instant-sell your ${nice(s.item)}`,

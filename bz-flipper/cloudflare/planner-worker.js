@@ -2,7 +2,7 @@
 import { loadPyodide } from "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/pyodide.mjs";
 
 const FIELDS = ["buy", "sell", "minBuy", "maxBuy", "minSell", "maxSell", "sellVolume", "buyVolume", "buyMovingWeek", "sellMovingWeek"];
-const FILES = ["competition.py", "flipper.py", "flips.py", "history.py", "market.py", "profit.py", "recipes.py", "service.py", "recipes.json"];
+const FILES = ["competition.py", "flipper.py", "flips.py", "history.py", "market.py", "profit.py", "recipes.py", "service.py", "recipes.json", "books.json", "fusions.json", "npc.json"];
 
 async function start() {
 	const py = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/" });

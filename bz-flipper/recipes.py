@@ -14,6 +14,7 @@ from pathlib import Path
 # them comes back per hour. Measured 0 to 0.5.
 REFILL = 0.15
 FORGE = ("forge", "")
+NPC_CAP = 500e6  # most coins NPCs pay you per day
 
 
 @dataclass
@@ -24,10 +25,22 @@ class Quote:
     sold_per_hour: float
     orders: list = field(default_factory=list)  # price levels to instant-sell into
     offers: list = field(default_factory=list)  # price levels to instant-buy from
+    npc: float = 0.0         # what an NPC pays, without tax or competition
 
 
-def load(path=Path(__file__).with_name("recipes.json")):
-    return json.loads(path.read_text())
+def load(folder=Path(__file__).parent):
+    """item -> recipe, including shard fusions and two books combining into the next level."""
+    book = json.loads((folder / "recipes.json").read_text())
+    book.update(json.loads((folder / "fusions.json").read_text()))
+    for enchant, top in json.loads((folder / "books.json").read_text()).items():
+        for n in range(2, top + 1):
+            book[f"ENCHANTMENT_{enchant}_{n}"] = {
+                "makes": 1, "inputs": {f"ENCHANTMENT_{enchant}_{n - 1}": 2}, "combine": True}
+    return book
+
+
+def npc_prices(folder=Path(__file__).parent):
+    return json.loads((folder / "npc.json").read_text())
 
 
 @dataclass
@@ -80,7 +93,7 @@ class Trees:
         if forge:
             uses[FORGE] = forge
         for part, amount in r["inputs"].items():
-            sub = self.cheapest(part, used, depth - 1, making + (item,), slot_hour)
+            sub = self.cheapest(part, used, depth - (not r.get("combine")), making + (item,), slot_hour)
             if sub is None:
                 return best
             k = amount / r["makes"]
@@ -92,13 +105,15 @@ class Trees:
             deep = max(deep, sub[3])
         return (cost, uses, crafts, deep + 1) if best is None or cost < best[0] else best
 
-    def fill(self, item, slot_hour=0.0, rounds=60):
+    def fill(self, item, slot_hour=0.0, rounds=60, npc=False):
         """Make and sell units while the next one still earns something. Fills your
         sell offer first; what it can't take is instant-sold down the buy orders."""
         q = self.quotes[item]
         buyers = [("offer", q.sell, q.sold_per_hour)]
         buyers += [("instant", price, units * REFILL) for price, units in q.orders]
         buyers = [[how, p * (1 - self.tax), n] for how, p, n in buyers if n > 1e-9]
+        if npc:
+            buyers = [["npc", q.npc, NPC_CAP / 24 / q.npc]]
         buyers.sort(key=lambda b: -b[1])
         way, used = Way(), Counter()
         for _ in range(rounds):

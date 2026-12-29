@@ -9,7 +9,7 @@ from pathlib import Path
 import market
 import recipes
 
-items = market.shortlist(market.fetch(), recipes.load(), .0125, 420)
+items = market.shortlist(market.fetch(), recipes.load(), .0125, 450)
 Path(__file__).with_name("cloudflare").joinpath("items.json").write_text(
     json.dumps({"id": hashlib.sha256(json.dumps(items).encode()).hexdigest()[:8], "items": items}, indent=1) + "\n")
 print(len(items), "items")

@@ -10,8 +10,8 @@ const files = {
 	"/planner.js": ["text/javascript", read("planner.js")],
 	"/planner-worker.js": ["text/javascript", read("planner-worker.js")],
 	"/items.json": ["application/json", read("items.json")],
-	"/python/recipes.json": ["application/json", read("../recipes.json")],
 };
+for (const f of ["recipes", "books", "fusions", "npc"]) files[`/python/${f}.json`] = ["application/json", read(`../${f}.json`)];
 for (const f of ["competition", "flipper", "flips", "history", "market", "profit", "recipes", "service"])
 	files[`/python/${f}.py`] = ["text/plain", read(`../${f}.py`)];
 writeFileSync(new URL("site.js", import.meta.url), `export default ${JSON.stringify(files)};\n`);

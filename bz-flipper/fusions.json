@@ -1,0 +1,21 @@
+{
+"SHARD_ABYSSAL_LANTERN": {"makes": 1.0, "inputs": {"SHARD_PIRANHA": 5, "SHARD_SALMON": 5}, "fuse": true},
+"SHARD_BEACONMITE": {"makes": 1.0, "inputs": {"SHARD_SYLVAN": 2, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_BEZAL": {"makes": 1.0, "inputs": {"SHARD_AZURE": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_CORALOT": {"makes": 1.0, "inputs": {"SHARD_TADGANG": 2, "SHARD_SALMON": 5}, "fuse": true},
+"SHARD_DREADWING": {"makes": 1.0, "inputs": {"SHARD_INVISIBUG": 5, "SHARD_SALMON": 5}, "fuse": true},
+"SHARD_DROWNED": {"makes": 1.0, "inputs": {"SHARD_GLACITE_WALKER": 5, "SHARD_SALMON": 5}, "fuse": true},
+"SHARD_EEL": {"makes": 1.0, "inputs": {"SHARD_JOYDIVE": 5, "SHARD_SALMON": 5}, "fuse": true},
+"SHARD_FUNGLOOM": {"makes": 1.0, "inputs": {"SHARD_DREADWING": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_INFERNO_KOI": {"makes": 1.0, "inputs": {"SHARD_LAVA_FLAME": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_MIMIC": {"makes": 1.2, "inputs": {"SHARD_PRINCE": 5, "SHARD_SHELLWISE": 2}, "fuse": true},
+"SHARD_OBSIDIAN_DEFENDER": {"makes": 1.0, "inputs": {"SHARD_SEER": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_PRINCE": {"makes": 1.0, "inputs": {"SHARD_FLARE": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_SKELETOR": {"makes": 1.0, "inputs": {"SHARD_REVENANT": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_STRIDER_SURFER": {"makes": 1.0, "inputs": {"SHARD_MAGMA_SLUG": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_SYCOPHANT": {"makes": 1.0, "inputs": {"SHARD_ZOMBIE_SOLDIER": 5, "SHARD_SALMON": 5}, "fuse": true},
+"SHARD_TADGANG": {"makes": 1.0, "inputs": {"SHARD_BIRRIES": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_VORACIOUS_SPIDER": {"makes": 1.0, "inputs": {"SHARD_CHILL": 5, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_WATER_HYDRA": {"makes": 1.0, "inputs": {"SHARD_FENLORD": 2, "SHARD_BRAMBLE": 2}, "fuse": true},
+"SHARD_WITHER": {"makes": 1.2, "inputs": {"SHARD_DRACONIC": 5, "SHARD_SHELLWISE": 2}, "fuse": true}
+}
