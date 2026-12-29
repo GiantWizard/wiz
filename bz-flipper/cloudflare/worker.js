@@ -7,6 +7,7 @@
 // gets a turn, and does the most useful thing it can: refresh the newest block, or fill
 // in a missing older one.
 import list from "./items.json" with { type: "json" };
+import site from "./site.js"; // made by build.mjs
 import { BLOCK, DAYS, blocks, choose } from "./schedule.js";
 
 const BATCH = 30;                // items, so 30 requests a minute; Coflnet allows 100
@@ -74,6 +75,10 @@ export default {
 		const { pathname } = new URL(request.url);
 		if (pathname === "/api/status")
 			return Response.json(await status(env), { headers: { "Cache-Control": "public, max-age=60" } });
+		if (Object.hasOwn(site, pathname)) {
+			const [type, body] = site[pathname];
+			return new Response(body, { headers: { "Content-Type": `${type}; charset=utf-8`, "Cache-Control": "public, max-age=300" } });
+		}
 		const [, batch, block] = pathname.match(/^\/api\/history\/(\d{1,4})\/(\d{1,8})$/) ?? [];
 		const body = batch && await env.HISTORY.get(key(batch, block), { type: "stream" });
 		if (!body) return Response.json({ error: "not found" }, { status: 404 });

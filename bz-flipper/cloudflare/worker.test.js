@@ -14,7 +14,7 @@ function setup(reply) {
 		put: async (k, value) => void store.set(k, { value }),
 	} };
 	globalThis.fetch = async (url) => (asked.push(url), reply(url));
-	return { store, asked, run: (time) => worker.scheduled({ scheduledTime: time * 1000 }, env) };
+	return { env, store, asked, run: (time) => worker.scheduled({ scheduledTime: time * 1000 }, env) };
 }
 
 test("fetches the newest block first, then fills in older ones", () => {
@@ -47,6 +47,14 @@ test("one refusal stops everything", async () => {
 	for (let m = 0; m < 30; m++) await run(T + m * 60);
 	assert.equal(asked.length, 1);
 	assert.deepEqual([...store.keys()], ["refused"]);
+});
+
+test("serves the page and its files, and nothing else", async () => {
+	const { env } = setup(() => new Response("[]"));
+	const get = (path) => worker.fetch(new Request(`https://site.test${path}`), env);
+	assert.match(await (await get("/")).text(), /planner\.js/);
+	assert.equal((await get("/python/profit.py")).status, 200);
+	for (const path of ["/worker.js", "/constructor", "/api/history/0/1"]) assert.equal((await get(path)).status, 404);
 });
 
 test("a half-finished batch is never stored", async () => {

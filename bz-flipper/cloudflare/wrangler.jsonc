@@ -4,7 +4,6 @@
 	"main": "worker.js",
 	"compatibility_date": "2026-12-01",
 	"build": { "command": "node build.mjs" },
-	"assets": { "directory": "./public" },
 	// Price history lives here. Cloudflare creates it on the first deploy.
 	"kv_namespaces": [{ "binding": "HISTORY" }],
 	// One small batch of Coflnet requests a minute; see worker.js.

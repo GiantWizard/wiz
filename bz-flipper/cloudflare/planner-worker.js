@@ -1,11 +1,11 @@
 // One background thread: Python (Pyodide) running the same flipper as the terminal version.
-import { loadPyodide } from "/pyodide/pyodide.mjs";
+import { loadPyodide } from "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/pyodide.mjs";
 
 const FIELDS = ["buy", "sell", "minBuy", "maxBuy", "minSell", "maxSell", "sellVolume", "buyVolume", "buyMovingWeek", "sellMovingWeek"];
 const FILES = ["competition.py", "flipper.py", "flips.py", "history.py", "market.py", "profit.py", "recipes.py", "service.py", "recipes.json"];
 
 async function start() {
-	const py = await loadPyodide({ indexURL: "/pyodide/" });
+	const py = await loadPyodide({ indexURL: "https://cdn.jsdelivr.net/npm/pyodide@314.0.8/" });
 	py.FS.mkdir("/flipper");
 	await Promise.all(FILES.map(async (f) => {
 		const reply = await fetch(`/python/${f}`);
