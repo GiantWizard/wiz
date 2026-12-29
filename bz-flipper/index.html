@@ -81,10 +81,18 @@ function el(tag, props = {}, ...kids) {
   return e;
 }
 const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+// Books whose in-game name differs from their id.
+const BOOKS = {
+  REITERATE: "Duplex", STRONG_MANA: "Strong Vitality", HARDENED_MANA: "Hardened Vitality",
+  FEROCIOUS_MANA: "Vivacious Vitality", MANA_VAMPIRE: "Vampiric Vitality", LOOTING_NEW: "Looting",
+  DRAGON_HUNTER: "Gravity", MAGMARIZER: "Pyroclasm", ARCANE: "Woodsplitter", AIMING: "Dragon Tracer",
+  PRISTINE: "Prismatic", SYPHON: "Drain", TURBO_COCO: "Turbo-Cocoa", TURBO_CACTUS: "Turbo-Cacti",
+  JERRY: "Ultimate Jerry", WISE: "Ultimate Wise",
+};
 function nice(id) {
   const book = id.match(/^ENCHANTMENT_(?:ULTIMATE_)?(.+)_(\d+)$/);
   const words = s => s.toLowerCase().replace(/_/g, " ").replace(/(^|\s)\w/g, c => c.toUpperCase());
-  if (book) return `${words(book[1])} ${ROMAN[+book[2]] || book[2]} (book)`;
+  if (book) return `${BOOKS[book[1]] || words(book[1])} ${ROMAN[+book[2]] || book[2]} (book)`;
   if (id.startsWith("SHARD_")) return words(id.slice(6)) + " Shard";
   return words(id);
 }

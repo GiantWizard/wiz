@@ -27,6 +27,21 @@ def prices(item, i, eager):
     return item.order[i] + extra, item.offer[i] - extra
 
 
+def matched(bought, sold, window=3):
+    """Share of trades that look like the same units going straight through: bought and
+    sold in equal amounts within 15 minutes, beyond what chance explains. Nearly all of
+    Duplex IV's are (92%), while its offers sit untouched at 8M; a normal item has 6%.
+    We can't see what price those trades were at, so they don't count as customers."""
+    n = len(bought) // window
+    b, s = ([sum(x[i * window:(i + 1) * window]) for i in range(n)] for x in (bought, sold))
+    total = min(sum(b), sum(s))
+    if n < 72 or not total:
+        return 0.0
+    overlap = lambda shift: sum(min(b[i], s[(i + shift) % n]) for i in range(n)) / total
+    shifts = range(24, n - 24, max(1, n // 8))  # hours apart, so any overlap is chance
+    return max(0.0, overlap(0) - sum(map(overlap, shifts)) / len(shifts))
+
+
 def share(ours, now, later, low, high):
     """Share of one 5-minute step you're first. Prices are 'higher = better' here."""
     if high <= ours:

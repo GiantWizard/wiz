@@ -105,7 +105,7 @@ def todo(r, live, book, tax, first):
 
     buys, crafts = [], []
     for item, k in p.needs.items():
-        want = 1.5 * p.size * k
+        want = math.ceil(p.batch * k - 1e-6)  # always whole crafts
         if p.buy == "order":
             split = f"as {math.ceil(want / MAX_ORDER)} orders" if want > MAX_ORDER else ""
             buys.append(order("buy order", item, "sell_summary", quote(live[item], p.eager)[0], want, split))
@@ -114,7 +114,7 @@ def todo(r, live, book, tax, first):
     for item in reversed(list(p.crafts)):  # ingredients before what they go into
         need = book[item].get("requires", "").replace("Requires: ", "")
         crafts.append(step("forge" if "forge_seconds" in book[item] else "craft", item,
-                           p.crafts[item] * p.size * book[item]["makes"], note=need and f"needs {need}"))
+                           p.crafts[item] * p.crafted * book[item]["makes"], note=need and f"needs {need}"))
     if p.sell == "offer":
         sell = order("sell offer", p.item, "buy_summary", quote(live[p.item], p.eager)[1])
     else:

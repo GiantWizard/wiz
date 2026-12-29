@@ -39,6 +39,17 @@ class Plan:
     forge_visits: int = 0    # visits before a forged unit is ready; 0 = done while you wait
     depth: int = 0
 
+    @property
+    def batch(self):
+        """Whole units to hold ingredients for. Orders rarely fill completely, so they ask
+        for half as much again; instant buys always do."""
+        return max(1, math.floor(self.size * (1.5 if self.buy == "order" else 1) + 1e-6))
+
+    @property
+    def crafted(self):
+        """Most units to craft per visit. Forge slots don't stretch."""
+        return max(1, math.floor(self.size + 1e-6)) if self.forge_jobs else self.batch
+
 
 @dataclass
 class Result:
@@ -90,6 +101,7 @@ class Position:
         self.parts = dict.fromkeys(plan.needs, 0.0)
         self.made = self.cash = self.sold = 0.0
         self.orders, self.offer = {}, None  # price in the recording, price you pay or get, units
+        self.forge_room = math.inf
         self.visits, self.forging = 0, []   # [(visit it is ready, units)]
 
     def quote(self, x, i):
@@ -116,6 +128,8 @@ class Position:
 
     def craft(self):
         n = math.floor(min([self.parts[x] / k for x, k in self.plan.needs.items()]) + 1e-6)
+        n = min(n, self.forge_room)
+        self.forge_room -= n
         for x, k in self.plan.needs.items():
             self.parts[x] -= n * k
         self.forging.append((self.visits + self.plan.forge_visits, n))
@@ -128,13 +142,14 @@ class Position:
     def visit(self, i, buying=True):
         p = self.plan
         self.visits += 1
+        self.forge_room = p.crafted if p.forge_jobs else math.inf  # units, this visit
         self.craft()
         margin, cost = self.margin(i)
         buying = buying and margin > 0 and self.stock() < (2 + p.forge_visits) * p.size
         self.orders = {}
         if buying:
             for x, k in p.needs.items():
-                want = 1.5 * p.size * k - self.parts[x]
+                want = math.ceil(p.batch * k - 1e-6) - self.parts[x]
                 if want <= 0:
                     continue
                 if p.buy == "order":

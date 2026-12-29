@@ -17,6 +17,8 @@ import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
+from competition import matched
+
 URL = "https://sky.coflnet.com/api/bazaar/"
 FOLDER = Path(__file__).with_name("history")
 STEP = 300        # seconds between rows
@@ -36,6 +38,7 @@ def path(item):
     return FOLDER / (urllib.parse.quote(item, safe="") + ".json.gz")
 
 
+MATCHED = 0.2   # ignore matched trades above this share; 95% of items are below 0.14
 FEED = {}       # item -> {time: row}, when rows come from the Cloudflare site instead of disk
 feed_time = 0   # when the feed was last updated
 
@@ -165,6 +168,9 @@ def on_grid(rows, start, end):
     item.order_low = [min(r[5], r[2]) for r in picked]
     item.order_high = [max(r[6], r[2]) for r in picked]
     item.bought, item.sold = flow([r[9] for r in picked]), flow([r[10] for r in picked])
+    fake = matched(item.bought, item.sold)
+    if fake > MATCHED:
+        item.bought, item.sold = ([x * (1 - fake) for x in v] for v in (item.bought, item.sold))
     return item
 
 

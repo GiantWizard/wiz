@@ -225,6 +225,19 @@ class Web(unittest.TestCase):
         self.assertEqual(plan["set"][0]["steps"][0]["do"], "collect")
         self.assertEqual(len(split), len(found))
 
+    def test_lists_ask_for_whole_crafts(self):
+        order = Plan("X", {"A": 4, "B": 64}, {"X": 1}, 23.17)
+        self.assertEqual((order.batch, order.crafted), (34, 34))
+        forge = Plan("X", {"A": 4}, {"X": 1}, 5, buy="instant", forge_jobs=1)
+        self.assertEqual((forge.batch, forge.crafted), (5, 5))
+
+    def test_matched_trades_are_not_customers(self):
+        bursts = [50.0 if k % 97 == 5 else 0.0 for k in range(864)]
+        self.assertGreater(competition.matched(bursts, bursts), .8)
+        self.assertLess(competition.matched([3.0] * 864, [2.0] * 864), .01)
+        later = [50.0 if k % 89 == 40 else 0.0 for k in range(864)]
+        self.assertLess(competition.matched(bursts, later), .2)
+
     def test_history_from_the_site(self):
         with mock.patch.dict(history.FEED, {}, clear=True):
             history.feed("X", [600.0] + [2.0] * 10 + [300.0] + [1.0] * 10)

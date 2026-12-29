@@ -75,9 +75,12 @@ To try it locally: `cd cloudflare && npm install && npm run dev`.
    spread) to 1.2% (60% spread), and it hadn't faded two days later, so it adds up. The
    flipper also remembers the orders it gave you, so it never tells you to outbid
    yourself.
-5. **Paying extra.** It also tries going 5% of the spread past the best price. Real
+5. **Fake demand.** Some items' trades are the same units bought and sold in matching
+   bursts while the listed offers sit untouched. Those buyers were never going to reach
+   you, so such trades are ignored (`competition.py`: `matched`).
+6. **Paying extra.** It also tries going 5% of the spread past the best price. Real
    orders that did filled 37-50% more than ones 0.1 past it.
-6. **Luck.** Out of thousands of flips the best-looking are partly lucky, so erratic
+7. **Luck.** Out of thousands of flips the best-looking are partly lucky, so erratic
    ones are marked down (`Result.expected`).
 7. **Your set.** The best mix for your coins, order slots, minutes and forge.
 
@@ -88,12 +91,13 @@ visiting around the clock for 5 minutes:
 
 | Visit every | 1B coins, 14 slots | 3B coins, 28 slots | Margin x volume, 1B |
 |---|---|---|---|
-| 3 hours | 342M (predicted 341M) | 436M (predicted 436M) | 202M |
-| 6 hours | 239M (predicted 261M) | 332M (predicted 332M) | 90M |
-| 12 hours | 163M (predicted 171M) | not run | not run |
+| 3 hours | 318M (predicted 262M) | 394M (predicted 352M) | 119M |
+| 6 hours | 206M (predicted 190M) | 271M (predicted 247M) | 41M |
+| 12 hours | 143M (predicted 116M) | not run | not run |
 
 The first, unseen test made 510M at 3 hours with 1B coins, but ignored how your own
-trades move prices. Adding that, and corrected forge handling, gave this table. The
+trades move prices. Adding that, forge limits and the fake demand check gave this table.
+Ice Cold II, the best earner before that check, turned out to be 86% matched trades. The
 price effect was measured on the tuning days only, but the test days had been seen by then.
 
 What this can't show:
