@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bazaar to-do list</title>
+<style>
+  :root { color-scheme: light dark;
+    --bg: light-dark(#f6f5f1, #16181a); --card: light-dark(#fff, #202326); --text: light-dark(#1d2023, #eceae4);
+    --dim: light-dark(#5f656b, #a0a6ab); --line: light-dark(#dedbd2, #34383c);
+    --go: light-dark(#0b6b4f, #4cc79c); --on-go: light-dark(#fff, #0d1b16); --warn: light-dark(#9a3412, #fdaa7c); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 780px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+  .dim { color: var(--dim); } .small { font-size: .875rem; } .warn { color: var(--warn); }
+  form { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 20px 0 12px; }
+  label { display: grid; gap: 4px; font-size: .875rem; color: var(--dim); }
+  input, select { font: inherit; color: var(--text); background: var(--card); border: 1px solid var(--line);
+    border-radius: 8px; padding: 8px 10px; width: 100%; min-height: 44px; }
+  button { font: inherit; min-height: 44px; border-radius: 8px; border: 1px solid var(--line); background: var(--card);
+    color: var(--text); padding: 8px 14px; cursor: pointer; }
+  #go { align-self: end; }
+  .head button { flex: none; }
+  button.main { background: var(--go); color: var(--on-go); border-color: var(--go); font-weight: 600; }
+  button:disabled { opacity: .6; cursor: default; }
+  :focus-visible { outline: 2px solid var(--go); outline-offset: 2px; }
+  .card { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin: 12px 0; }
+  .head { display: flex; justify-content: space-between; align-items: start; gap: 12px; }
+  .head h3 { margin: 0; font-size: 1.05rem; }
+  .step { display: flex; gap: 10px; align-items: center; padding: 6px 0; border-top: 1px solid var(--line); min-height: 44px; }
+  .step:first-of-type { margin-top: 10px; }
+  .step input { width: 20px; height: 20px; min-height: 0; margin: 0 10px 0 0; vertical-align: -4px; accent-color: var(--go); }
+  .step label { flex: 1; font-size: 1rem; color: var(--text); display: block; overflow-wrap: anywhere; }
+  .step.done label { color: var(--dim); text-decoration: line-through; }
+  .num, td + td { font-variant-numeric: tabular-nums; }
+  .copy { flex: none; padding: 4px 10px; }
+  .copy::before { content: "Copy "; color: var(--dim); font-size: .8rem; }
+  .scroll { overflow-x: auto; }
+  table { border-collapse: collapse; width: 100%; font-size: .925rem; }
+  th, td { text-align: right; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
+  th:first-child, td:first-child { text-align: left; }
+  th { color: var(--dim); font-weight: 500; }
+  .skips button { margin: 0 6px 6px 0; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Bazaar to-do list</h1>
+  <div class="dim small" id="status" role="status">Connecting</div>
+
+  <form id="settings">
+    <label>Check in every (hours)<input name="hours" type="number" min="0.5" max="24" step="0.5" value="7"></label>
+    <label>Minutes per check-in<input name="minutes" type="number" min="1" max="60" value="20"></label>
+    <label>Coins (millions)<input name="coins" type="number" min="1" max="1000000" value="1000"></label>
+    <label>Order slots<select name="slots"><option>14<option>21<option>28</select></label>
+    <label>Skip items under<select name="min_price"><option value="0">Any price<option value="30000">30k each<option value="100000" selected>100k each<option value="1000000">1M each</select></label>
+    <label>Sell tax<select name="tax"><option value="1.25">1.25%<option value="1.125">1.125%<option value="1">1%</select></label>
+    <label>Going to sleep?<select name="sleep"><option value="0">No<option value="6">For 6 hours<option value="7">For 7 hours<option value="8">For 8 hours<option value="9">For 9 hours<option value="10">For 10 hours<option value="12">For 12 hours</select></label>
+    <button class="main" id="go">Plan my visit</button>
+  </form>
+  <div class="skips small" id="skips"></div>
+  <div id="out" aria-live="polite"></div>
+  <p class="dim small">Profits are predictions from replaying the last 3 days. Start with small orders.
+    Price history from <a href="https://sky.coflnet.com/data" style="color:inherit">SkyCofl</a>, live prices from Hypixel.</p>
+</main>
+<script>
+const $ = id => document.getElementById(id), form = $("settings");
+let skip = [], orders = [];  // orders: what you placed last visit
+try {
+  const old = JSON.parse(localStorage.flipper || "{}");
+  skip = old.skip || []; orders = old.orders || [];
+  for (const [k, v] of Object.entries(old.form || {})) if (form.elements[k]) form.elements[k].value = v;
+} catch {}
+form.elements.sleep.value = "0";  // sleep is only ever for this one list
+const save = () => localStorage.flipper = JSON.stringify({form: Object.fromEntries(new FormData(form)), skip, orders});
+
+// Everything goes in as text, never as HTML.
+function el(tag, props = {}, ...kids) {
+  const e = Object.assign(document.createElement(tag), props);
+  e.append(...kids.filter(k => k != null));
+  return e;
+}
+const ROMAN = ["", "I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X"];
+// Books whose in-game name differs from their id.
+const BOOKS = {
+  REITERATE: "Duplex", STRONG_MANA: "Strong Vitality", HARDENED_MANA: "Hardened Vitality",
+  FEROCIOUS_MANA: "Vivacious Vitality", MANA_VAMPIRE: "Vampiric Vitality", LOOTING_NEW: "Looting",
+  DRAGON_HUNTER: "Gravity", MAGMARIZER: "Pyroclasm", ARCANE: "Woodsplitter", AIMING: "Dragon Tracer",
+  PRISTINE: "Prismatic", SYPHON: "Drain", TURBO_COCO: "Turbo-Cocoa", TURBO_CACTUS: "Turbo-Cacti",
+  JERRY: "Ultimate Jerry", WISE: "Ultimate Wise",
+};
+// Items whose in-game name differs from their id, from Hypixel's item list.
+const NAMES = {
+  "AMALGAMATED_CRIMSONITE_NEW": "Amalgamated Crimsonite", "BACHELOR_ROSE": "Bachelor's Rose",
+  "BOX_OF_FISHING_BAIT_WHALE": "Box of Whale Bait", "BUCKET_OF_FROGSPAWN": "Frogspawn Bucket",
+  "CONDENSED_WATER_LILY": "Condensed Lily Pad", "CRUDE_GABAGOOL_DISTILLATE": "Gabagool Distillate",
+  "DIVAN_POWDER_COATING": "Divan's Powder Coating", "DOUBLE_PLANT": "Sunflower",
+  "ENCHANTED_CLOWNFISH": "Enchanted Tropical Fish", "ENCHANTED_COMPOST": "Compost Bundle",
+  "ENCHANTED_GOLD": "Enchanted Gold Ingot", "ENCHANTED_HOPPER": "Enchanted Golden Hopper",
+  "ENCHANTED_HUGE_MUSHROOM_2": "Enchanted Red Mushroom Block", "ENCHANTED_INK_SACK": "Enchanted Ink Sac",
+  "ENCHANTED_IRON": "Enchanted Iron Ingot", "ENCHANTED_MUTTON": "Enchanted Raw Mutton",
+  "ENCHANTED_NETHER_STALK": "Enchanted Nether Wart", "ENCHANTED_QUARTZ": "Enchanted Nether Quartz",
+  "ENCHANTED_RAW_FISH": "Enchanted Raw Cod", "ENCHANTED_REDSTONE": "Enchanted Redstone Dust",
+  "ENCHANTED_WATER_LILY": "Enchanted Lily Pad", "ENDER_STONE": "End Stone",
+  "FAKE_SHURIKEN": "Extremely Real Shuriken", "FEAST_BURGER": "Feast Burger with a Side of Deepfries",
+  "FLYCATCHER_UPGRADE": "Flycatcher", "GIANT_FRAGMENT_LASER": "L.A.S.R.'s Eye",
+  "IMPLOSION_SCROLL": "Implosion", "INK_SACK": "Ink Sac", "INK_SACK:4": "Lapis Lazuli", "LOG": "Oak Log",
+  "LOG:1": "Spruce Log", "LOG:3": "Jungle Log", "MIRIA_PRIZE": "Miria's Prize", "MITHRIL_ORE": "Mithril",
+  "MUTANT_NETHER_STALK": "Mutant Nether Wart", "MUTTON": "Raw Mutton", "MYCEL": "Mycelium",
+  "NETHER_STALK": "Nether Wart", "POTATO_ITEM": "Potato", "QUARTZ": "Nether Quartz", "RAW_FISH": "Raw Cod",
+  "RAW_FISH:1": "Raw Salmon", "RAW_FISH:2": "Tropical Fish", "RAW_FISH:3": "Pufferfish",
+  "REDSTONE": "Redstone Dust", "RED_ROSE": "Poppy", "REVERSE_REFORGE_STONE_CORE": "eroC enotS egrofeR",
+  "SAND:1": "Red Sand", "SHADOW_WARP_SCROLL": "Shadow Warp", "SULPHUR": "Gunpowder",
+  "THUNDER_SHARDS": "Thunder Fragment", "TITANIUM_ORE": "Titanium", "WATER_LILY": "Lily Pad",
+  "WITHER_SHIELD_SCROLL": "Wither Shield", "XLARGE_ENCHANTED_CHEST": "X-Large Storage",
+};
+function nice(id) {
+  if (NAMES[id]) return NAMES[id];
+  if (id.endsWith("_GEM")) id += "STONE";
+  const book = id.match(/^ENCHANTMENT_(?:ULTIMATE_)?(.+)_(\d+)$/);
+  const words = s => s.toLowerCase().replace(/_/g, " ").replace(/(^|\s)\w/g, c => c.toUpperCase());
+  if (book) return `${BOOKS[book[1]] || words(book[1])} ${ROMAN[+book[2]] || book[2]} (book)`;
+  if (id.startsWith("SHARD_")) return words(id.slice(6)) + " Shard";
+  return words(id);
+}
+const big = x => x >= 1e9 ? (x / 1e9).toFixed(2) + "B" : x >= 1e6 ? (x / 1e6).toFixed(1) + "M" : x >= 1e3 ? (x / 1e3).toFixed(0) + "k" : x.toFixed(0);
+const exact = x => x.toLocaleString("en-US", {minimumFractionDigits: 1, maximumFractionDigits: 1});
+const how = f => (f.craft ? "Craft" : "Direct") + (f.buy == "instant" ? ", instant-buy" : "") + ({instant: ", instant-sell", npc: ", sell to NPC"}[f.sell] || "");
+
+const DO = {
+  "collect": s => "Collect everything that filled",
+  "craft": s => `Craft up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+  "forge": s => `Forge up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+  "combine": s => `Combine books into up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+  "fuse": s => `Fuse up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+  "npc-sell": s => `Sell your ${nice(s.item)} to an NPC`,
+  "sell offer": s => `Sell offer: all your ${nice(s.item)}`,
+  "keep sell offer": s => `Sell offer: leave your ${nice(s.item)} offer up`,
+  "instant-sell": s => `Instant-sell your ${nice(s.item)}`,
+  "buy order": s => `Buy order: top up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+  "keep buy order": s => `Buy order: leave your ${nice(s.item)} order up (${s.amount.toLocaleString()} wanted)`,
+  "instant-buy": s => `Instant-buy up to ${s.amount.toLocaleString()} ${nice(s.item)}`,
+};
+
+function stepRow(s) {
+  const box = el("input", {type: "checkbox"}), row = el("div", {className: "step"});
+  box.onchange = () => row.classList.toggle("done", box.checked);
+  row.append(el("label", {}, DO[s.do](s), s.note ? el("span", {className: "dim small"}, ` (${s.note})`) : null));
+  row.querySelector("label").prepend(box);
+  if (s.price) {
+    const copy = el("button", {className: "copy num", type: "button", title: "Copy price"}, exact(s.price));
+    copy.onclick = async () => {
+      try { await navigator.clipboard.writeText(s.price.toFixed(1)); copy.textContent = "✓"; } catch { copy.textContent = "Select it"; }
+      setTimeout(() => copy.textContent = exact(s.price), 900);
+    };
+    row.append(copy);
+  }
+  return row;
+}
+
+function show(plan, asleep) {
+  const sum = k => plan.set.reduce((a, f) => a + f[k], 0), out = $("out");
+  out.replaceChildren(el("h2", {}, asleep ? "Your list before bed" : "Your visit"));
+  if (asleep && plan.set.length) out.append(el("p", {className: "dim small"}, "Your usual flips, with bigger orders where your coins allow."));
+  if (plan.age > 3 * 3600) out.append(el("p", {className: "warn"}, `Price history is ${Math.round(plan.age / 3600)} hours old, so trust these less.`));
+  if (!plan.set.length) out.append(el("p", {}, "Nothing worth doing with these settings. Try cheaper items, more minutes, coins or slots."));
+  else out.append(el("p", {className: "num"}, `About ${big(sum("profit"))} an hour until you're back. Uses ${big(sum("coins"))} coins, ` +
+    `${sum("slots")} order slots and about ${Math.ceil(sum("seconds") / 60)} minutes.`));
+  for (const f of plan.set) {
+    const no = el("button", {type: "button", title: "Never suggest this item"}, "Can't do this");
+    no.onclick = () => { skip = [...new Set([...skip, f.item])]; save(); skips(); no.disabled = true; no.textContent = "Skipped next time"; };
+    out.append(el("section", {className: "card"},
+      el("div", {className: "head"}, el("div", {}, el("h3", {}, nice(f.item)),
+        el("div", {className: "dim small num"}, `${how(f)}, about ${big(f.profit)} an hour, ${big(f.coins)} coins, up in ${f.up} of ${f.visits} past visits`)), no),
+      ...f.steps.map(stepRow)));
+  }
+  if (plan.orders.length) {
+    const done = el("button", {className: "main", type: "button"}, "I placed these orders");
+    done.onclick = () => {
+      orders = plan.orders; save();
+      done.disabled = true; done.textContent = "Saved. See you next visit.";
+    };
+    out.append(done, el("p", {className: "dim small"}, "Press this so your next list won't tell you to outbid yourself."));
+  }
+  if (plan.singles.length) {
+    const head = ["Item", "How", "Profit/hr", "Coins", "Slots", "Past visits up"];
+    out.append(el("h2", {}, "Best single flips within your limits"), el("div", {className: "scroll"}, el("table", {},
+      el("thead", {}, el("tr", {}, ...head.map(h => el("th", {}, h)))),
+      el("tbody", {}, ...plan.singles.map(f => el("tr", {}, ...[nice(f.item), how(f), big(f.profit), big(f.coins), f.slots,
+        `${f.up}/${f.visits}`].map(x => el("td", {}, String(x)))))))));
+  }
+}
+
+function skips() {
+  $("skips").replaceChildren(...(skip.length ? [el("span", {className: "dim"}, "Skipping (press to undo): "), ...skip.map(i => {
+    const b = el("button", {type: "button"}, nice(i));
+    b.onclick = () => { skip = skip.filter(x => x != i); save(); skips(); };
+    return b;
+  })] : []));
+}
+
+async function post(url, data) {
+  let r;
+  try { r = await fetch(url, {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(data)}); }
+  catch { throw Error("Can't reach the flipper. Is web.py still running?"); }
+  const body = await r.json();
+  if (!r.ok) throw Error(body.error);
+  return body;
+}
+
+// The Cloudflare site plans in your browser (planner.js); web.py does it on your computer.
+const makePlan = window.planInBrowser || (data => post("/api/plan", data));
+
+form.onsubmit = async e => {
+  e.preventDefault();
+  save();
+  const f = Object.fromEntries(new FormData(form)), go = $("go");
+  go.disabled = true; go.textContent = "Replaying flips";
+  try { const asleep = +f.sleep > +f.hours; show(await makePlan({...f, coins: f.coins * 1e6, tax: f.tax / 100, skip, orders}, t => go.textContent = t), asleep); }
+  catch (err) { $("out").replaceChildren(el("p", {className: "warn"}, err.message)); }
+  go.disabled = false; go.textContent = "Plan my visit";
+};
+
+async function poll() {
+  const s = $("status");
+  try {
+    const x = await (await fetch("/api/status")).json(), ago = Math.round((Date.now() / 1000 - x.updated) / 60);
+    s.textContent = `${x.message}. ` + (x.items ? `History for ${x.items} items, updated ${ago < 1 ? "just now" : ago < 120 ? ago + " min ago" : Math.round(ago / 60) + " hours ago"}.` : "The first download takes a while.");
+    s.classList.toggle("warn", x.refused || (x.items > 0 && ago > 180));
+  } catch { s.textContent = "Can't reach the flipper. Is web.py still running?"; s.classList.add("warn"); }
+}
+skips(); poll(); setInterval(poll, window.planInBrowser ? 60000 : 5000);
+</script>
+</body>
+</html>

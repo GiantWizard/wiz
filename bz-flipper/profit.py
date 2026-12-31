@@ -13,6 +13,8 @@ import competition
 from competition import REACTION, REACTION_EAGER, Footprint
 
 MAX_ORDER = 71_680   # most units one bazaar order can hold
+MOST_ITEMS = 36 * 64  # one inventory: most of any one item to buy, make or sell per visit
+MOST_COMBINES = 40    # anvil combines or fusions per flip per visit
 REFILL = 0.15        # share of price levels you eat that comes back per hour (measured 0-0.5)
 
 CAUTION = 1.0
@@ -41,6 +43,13 @@ class Plan:
     forge: float = 0.0       # share of all your forge slots used per unit made
     forge_visits: int = 0    # visits before a forged unit is ready; 0 = done while you wait
     depth: int = 0
+    bulk: float = 1.0        # most of any one item handled per unit made
+
+    @property
+    def most(self):
+        """Biggest size without hauling over MOST_ITEMS of one item or MOST_COMBINES."""
+        combines = sum(n for i, n in self.crafts.items() if by_hand(i))
+        return min(MOST_ITEMS / self.bulk, MOST_COMBINES / max(combines, 1e-9)) / (1.5 if self.buy == "order" else 1)
 
     @property
     def batch(self):

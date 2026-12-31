@@ -6,7 +6,7 @@ import flipper
 import history
 
 LIMITS = {"hours": (.5, 24), "sleep": (0, 24), "minutes": (1, 60), "coins": (1e6, 1e12), "slots": (2, 28),
-          "forge_slots": (1, 7), "tax": (0, .1), "max_depth": (0, 6)}
+          "forge_slots": (0, 7), "min_price": (0, 1e9), "min_profit": (0, 1e9), "tax": (0, .1), "max_depth": (0, 6)}
 
 
 

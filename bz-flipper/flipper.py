@@ -27,7 +27,10 @@ class Settings:
     minutes: float = 5        # you want to spend now
     coins: float = 1e9
     slots: int = 14           # bazaar order slots
-    forge_slots: int = 5
+    forge_slots: int = 0      # 0: no forge flips
+    min_price: float = 100_000   # skip items that sell for less each
+    min_profit: float = 700_000  # skip flips that make less an hour
+    max_share: float = 1 / 3     # most of your coins in one flip
     tax: float = .0125
     max_depth: int = 4        # deepest recipe tree
     skip: list = field(default_factory=list)  # items you can't or won't flip
@@ -150,7 +153,8 @@ def placed(steps):
 def prepare(s, names, live, orders):
     """What's left to work with after your skips and your own orders are taken out."""
     skip = set(s.skip)
-    book = {i: r for i, r in recipes.load().items() if i not in skip}
+    book = {i: r for i, r in recipes.load().items()
+            if i not in skip and (s.forge_slots or "forge_seconds" not in r)}
     live = {i: copy.deepcopy(p) for i, p in live.items() if i not in skip}  # changed below
     first = without_yours(live, orders)
     return [i for i in names or live if i in live], book, live, first
@@ -165,9 +169,16 @@ def search(s, names, live, orders, part=0, parts=1):
     if not items:
         raise RuntimeError("No price history yet. Give the download a while.")
     found = flips.find(items, book, market.ladders(live), 0, len(next(iter(items.values())).offer) - 1,
-                       s.hours, s.tax, s.forge_slots, s.minutes, s.max_depth, part=part, parts=parts)
+                       s.hours, s.tax, max(1, s.forge_slots), s.minutes, s.max_depth, part=part, parts=parts)
     usual = {i: competition.usual_offer(x, 0, len(x.offer)) for i, x in items.items()}
-    return [r for r in found if margin_now(r.plan, live, s.tax, usual[r.plan.item]) > 0]
+    return [r for r in found if worth_it(r, s, live) and margin_now(r.plan, live, s.tax, usual[r.plan.item]) > 0]
+
+
+def worth_it(r, s, live):
+    """Big enough to bother with, and not too many eggs in one basket. Over 25-28 December
+    these limits together cost no profit and halved the share of flips that lost money."""
+    each = r.plan.npc if r.plan.sell == "npc" else live[r.plan.item]["buy_summary"][0]["pricePerUnit"]
+    return each >= s.min_price and r.expected >= s.min_profit and r.coins <= s.coins * s.max_share
 
 
 def overnight(chosen, s):
@@ -177,7 +188,8 @@ def overnight(chosen, s):
     slots = s.slots - sum(r.slots for r in chosen)
     out = []
     for r in chosen:  # best first
-        k = min(max(1, s.sleep / s.hours), 1 + spare / max(r.coins, 1))
+        k = min(max(1, s.sleep / s.hours), 1 + spare / max(r.coins, 1),
+                max(1, r.plan.most / r.plan.size), max(1, s.coins * s.max_share / max(r.coins, 1)))
         plan = replace(r.plan, size=r.plan.size * k)
         used, seconds = effort(plan)
         if k > 1 and not plan.forge_jobs and used - r.slots <= slots:
@@ -212,15 +224,17 @@ def main():
     ap.add_argument("--minutes", type=float, default=5, help="minutes you want to spend now")
     ap.add_argument("--coins", type=float, default=1000, help="coins you have, in millions")
     ap.add_argument("--slots", type=int, default=14, help="bazaar order slots (14, 21 or 28)")
-    ap.add_argument("--forge-slots", type=int, default=5)
+    ap.add_argument("--min-price", type=float, default=100, help="skip items selling for under this many thousand")
+    ap.add_argument("--forge-slots", type=int, default=0, help="0 for no forge flips")
     ap.add_argument("--tax", type=float, default=1.25, help="sell tax in percent (1.25, 1.125 or 1)")
     ap.add_argument("--max-depth", type=int, default=4, help="deepest recipe tree")
     ap.add_argument("--items", type=int, default=400, help="how many items to download history for")
     ap.add_argument("--skip", nargs="*", default=[], help="items you can't or won't flip")
     ap.add_argument("--limit", type=int, default=15, help="rows in the list of single flips")
     args = ap.parse_args()
-    s = Settings(args.hours, args.sleep, args.minutes, args.coins * 1e6, args.slots, args.forge_slots,
-                 args.tax / 100, args.max_depth, [i.upper() for i in args.skip])
+    s = Settings(hours=args.hours, sleep=args.sleep, minutes=args.minutes, coins=args.coins * 1e6, slots=args.slots,
+                 forge_slots=args.forge_slots, min_price=args.min_price * 1e3, tax=args.tax / 100,
+                 max_depth=args.max_depth, skip=[i.upper() for i in args.skip])
 
     names = market.shortlist(market.fetch(), recipes.load(), s.tax, args.items)
     print(f"Updating {DAYS} days of prices for {len(names)} items (the first run is slow)...", flush=True)

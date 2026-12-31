@@ -6,6 +6,7 @@ be part bought and part crafted.
 """
 
 import json
+import re
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -28,14 +29,20 @@ class Quote:
     npc: float = 0.0         # what an NPC pays, without tax or competition
 
 
+def bazaar_id(item):
+    return re.sub(r"^(.+);(\d+)$", r"ENCHANTMENT_\1_\2", item)
+
+
 def load(folder=Path(__file__).parent):
     """item -> recipe, including shard fusions and two books combining into the next level."""
-    book = json.loads((folder / "recipes.json").read_text())
+    # Recipes call a book NAME;4, the bazaar calls it ENCHANTMENT_NAME_4
+    book = {bazaar_id(item): {**r, "inputs": {bazaar_id(i): n for i, n in r["inputs"].items()}}
+            for item, r in json.loads((folder / "recipes.json").read_text()).items()}
     book.update(json.loads((folder / "fusions.json").read_text()))
     for enchant, top in json.loads((folder / "books.json").read_text()).items():
         for n in range(2, top + 1):
-            book[f"ENCHANTMENT_{enchant}_{n}"] = {
-                "makes": 1, "inputs": {f"ENCHANTMENT_{enchant}_{n - 1}": 2}, "combine": True}
+            book.setdefault(f"ENCHANTMENT_{enchant}_{n}", {
+                "makes": 1, "inputs": {f"ENCHANTMENT_{enchant}_{n - 1}": 2}, "combine": True})
     return book
 
 

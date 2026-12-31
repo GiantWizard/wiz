@@ -21,6 +21,10 @@ import service
 REFRESH = 3600         # seconds between history updates
 AFTER_REFUSAL = 86400  # if Coflnet refuses us, leave it alone for a day
 
+FILES = {"/": ("index.html", "text/html"), "/replay": ("replay.html", "text/html"),
+         "/crafts.mjs": ("crafts.mjs", "text/javascript"), "/crafts.json": ("crafts.json", "application/json"),
+         "/rates.json": ("rates.json", "application/json")}
+
 status = {"message": "Starting", "refused": False}
 planning = threading.Lock()  # planning is heavy, so one at a time
 
@@ -56,8 +60,9 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self):
-        if self.path == "/":
-            self.reply(200, Path(__file__).with_name("index.html").read_bytes(), "text/html; charset=utf-8")
+        if self.path in FILES:
+            name, kind = FILES[self.path]
+            self.reply(200, Path(__file__).with_name(name).read_bytes(), kind + "; charset=utf-8")
         elif self.path == "/api/status":
             self.reply(200, dict(status, updated=history.newest(), items=len(list(history.FOLDER.glob("*.json.gz")))))
         else:

@@ -13,6 +13,7 @@ import flipper
 import flips
 import history
 import recipes
+import record
 import service
 import web
 from history import Item, flow, on_grid
@@ -123,6 +124,10 @@ class RecipeTrees(unittest.TestCase):
         self.assertAlmostEqual(w.units, 70)
         self.assertAlmostEqual(w.profit, 40 * 15 + 30 * 10)
 
+    def test_crafted_books_use_bazaar_names(self):
+        r = recipes.load()["ENCHANTMENT_ULTIMATE_HABANERO_TACTICS_4"]
+        self.assertEqual(r["inputs"]["STUFFED_CHILI_PEPPER"], 4)
+
     def test_loops_end(self):
         recipes = {"A": {"makes": 9, "inputs": {"B": 1}}, "B": {"makes": 1, "inputs": {"A": 9}}}
         way(recipes, {"A": q(1, 2), "B": q(9, 18)}, "B")
@@ -212,6 +217,30 @@ class YourOrders(unittest.TestCase):
         self.assertEqual(flipper.placed(steps), [["X", "buy_summary", 19], ["A", "sell_summary", 10.1]])
 
 
+class Record(unittest.TestCase):
+    def test_follows_an_order_through_real_trades(self):
+        book = lambda best, sold: {"X": ([(best, 50), (90, 9)], [(120, 5)], sold, 168)}
+        m = record.Meter()
+        m.update(0, book(100, 1000))        # ours goes in at 100.1
+        got = lambda: m.open["X", 1][1][2]  # the one left alone
+        m.update(60, book(100, 1030))
+        self.assertEqual(got(), 30)         # first in line: gets all 30
+        m.update(120, book(100.1, 1070))    # a tie: 50 are in front now
+        m.update(180, book(100.1, 1130))    # 60 sold, 10 of them reach us
+        self.assertEqual(got(), 40)
+        m.update(240, book(100.1, 900))     # old trades expiring aren't sales
+        self.assertEqual(got(), 40)
+        m.update(900, book(100, 900))       # too long without looking: start again
+        self.assertEqual(got(), 0)
+
+    def test_keeps_the_share_of_the_usual_rate(self):
+        m = record.Meter()
+        for n in range(61):
+            m.update(n * 60, {"X": ([(100, 5)], [(120, 5)], 1680 + n, 168)})  # usually 10 an hour, now 60
+        self.assertEqual([len(x) for x in m.share["X", 1]], [1, 1, 0, 0])
+        self.assertAlmostEqual(m.share["X", 1][1][0], 6)
+
+
 class Web(unittest.TestCase):
     def test_old_history_still_gives_a_plan(self):
         start = 1_000_000_200
@@ -221,9 +250,10 @@ class Web(unittest.TestCase):
         live = {"X": {"sell_summary": [level(100)], "buy_summary": [level(200)], "quick_status": week}}
         with mock.patch("history.read", return_value=rows), \
                 mock.patch("history.newest", return_value=rows[-1][0]):
-            found = service.search({}, live)
-            split = [r for part in range(3) for r in service.search({}, live, part, 3)]
-            plan = service.answer({}, live, found)
+            ask = {"min_price": 0, "min_profit": 0}
+            found = service.search(ask, live)
+            split = [r for part in range(3) for r in service.search(ask, live, part, 3)]
+            plan = service.answer(ask, live, found)
         self.assertEqual([f["item"] for f in plan["set"]], ["X"])
         self.assertEqual(plan["set"][0]["steps"][0]["do"], "collect")
         self.assertEqual(len(split), len(found))
@@ -267,11 +297,25 @@ class Web(unittest.TestCase):
 
     def test_bedtime_orders_grow_only_as_far_as_coins_allow(self):
         flip = lambda name, **k: Result(Plan(name, {name: 1}, {}, 100, **k), 10, 200e6, 2, 24, 1)
-        s = flipper.Settings(hours=4, sleep=8, coins=500e6, slots=8)
+        s = flipper.Settings(hours=4, sleep=8, coins=500e6, slots=8, max_share=1)
         a, b, forge = flipper.overnight([flip("A"), flip("B"), flip("C", forge_jobs=1)], replace(s, coins=900e6))
         self.assertEqual((a.plan.size, b.plan.size, forge.plan.size), (200, 150, 100))
         self.assertLessEqual(a.coins + b.coins + forge.coins, 900e6)
         self.assertEqual(flipper.overnight([flip("A")], replace(s, sleep=0))[0].plan.size, 100)
+        self.assertEqual(flipper.overnight([flip("A")], replace(s, coins=900e6, max_share=1 / 3))[0].plan.size, 150)
+
+    def test_small_cheap_or_risky_flips_are_left_out(self):
+        live = {"X": {"buy_summary": [{"pricePerUnit": 5e6}]}, "BAIT": {"buy_summary": [{"pricePerUnit": 300}]}}
+        r = lambda item, hour, coins: Result(Plan(item, {item: 1}, {}, 1), hour, coins, 2, 24, 1)
+        ok = lambda *a: flipper.worth_it(r(*a), flipper.Settings(coins=900e6), live)
+        self.assertTrue(ok("X", 2e6, 200e6))
+        self.assertFalse(ok("BAIT", 2e6, 200e6))   # cheap
+        self.assertFalse(ok("X", 60e3, 200e6))     # not worth the clicks
+        self.assertFalse(ok("X", 2e6, 400e6))      # too much of your purse
+
+    def test_no_forge_flips_unless_asked(self):
+        _, book, _, _ = flipper.prepare(flipper.Settings(), [], {}, [])
+        self.assertFalse([i for i, r in book.items() if "forge_seconds" in r])
 
     def test_lists_ask_for_whole_crafts(self):
         order = Plan("X", {"A": 4, "B": 64}, {"X": 1}, 23.17)
@@ -303,12 +347,21 @@ class Web(unittest.TestCase):
         threading.Thread(target=server.serve_forever, daemon=True).start()
         url = f"http://127.0.0.1:{server.server_port}"
         try:
-            self.assertIn(b"Plan my visit", urllib.request.urlopen(url).read())
+            self.assertIn(b"Find flips", urllib.request.urlopen(url).read())
+            self.assertIn(b"Plan my visit", urllib.request.urlopen(url + "/replay").read())
+            self.assertIn(b"class Finder", urllib.request.urlopen(url + "/crafts.mjs").read())
             form = urllib.request.Request(url + "/api/plan", b"{}", {"Content-Type": "text/plain"})
             self.assertRaises(urllib.error.HTTPError, urllib.request.urlopen, form)
         finally:
             server.shutdown()
             server.server_close()
+
+    def test_never_more_than_an_inventory_of_one_item(self):
+        plan = Plan("BAIT", {"ASH": 1 / 16}, {"BAIT": 1 / 16}, 1, buy="instant", bulk=1)
+        self.assertEqual(plan.most, 36 * 64)
+        self.assertEqual(replace(plan, buy="order", bulk=64).most, 24)  # orders ask for half as much again
+        book = Plan("ENCHANTMENT_X_5", {"A": 16}, {"ENCHANTMENT_X_5": 10}, 1, buy="instant")
+        self.assertEqual(book.most, 4)  # 40 anvil combines
 
 
 class Backtest(unittest.TestCase):

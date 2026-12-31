@@ -87,11 +87,15 @@ def find(items, recipes, ladders, start, stop, hours, tax=.0125, forge_slots=5, 
             base = without_own_item(plan) if buy == "instant" and not plan.npc else plan
             if not base or not still_pays(base, items, now, stop - 1, buy, sell, tax):
                 continue
-            most = 1 / max(base.forge, base.npc_share, 1e-12)
+            base = replace(base, buy=buy, sell=sell, bulk=max(
+                1, *base.needs.values(), *(n * recipes[i].get("makes", 1) for i, n in base.crafts.items())))
+            if base.most < 1:
+                continue  # even one takes more than an inventory of something
+            most = min(base.most, 1 / max(base.forge, base.npc_share, 1e-12))
             for eager in (False, True):
                 for k in SIZES:
                     size = min(most, max(1.0, plan.size * k))
-                    p = replace(base, size=size, buy=buy, sell=sell, eager=eager)
+                    p = replace(base, size=size, eager=eager)
                     r = replay(p, items, ladders, start, stop, hours, tax)
                     if not r or r.profit_per_hour <= 0:
                         break  # a loss at this size only gets worse at bigger ones

@@ -1,12 +1,16 @@
-// Packs the page and the Python flipper into site.js, which the Worker serves.
+// Packs the craft finder, the older planner page and the Python flipper into site.js, which the Worker serves.
 import { readFileSync, writeFileSync } from "node:fs";
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), "utf8");
-const page = read("../index.html").split("<script>\n");
-if (page.length !== 2) throw Error("index.html changed: expected exactly one <script>");
+const page = read("../replay.html").split("<script>\n");
+if (page.length !== 2) throw Error("replay.html changed: expected exactly one <script>");
 
 const files = {
-	"/": ["text/html", page.join('<script src="/planner.js"></script>\n<script>\n')],
+	"/": ["text/html", read("../index.html")],
+	"/crafts.mjs": ["text/javascript", read("../crafts.mjs")],
+	"/crafts.json": ["application/json", read("../crafts.json")],
+	"/rates.json": ["application/json", read("../rates.json")],
+	"/replay": ["text/html", page.join('<script src="/planner.js"></script>\n<script>\n')],
 	"/planner.js": ["text/javascript", read("planner.js")],
 	"/planner-worker.js": ["text/javascript", read("planner-worker.js")],
 	"/items.json": ["application/json", read("items.json")],

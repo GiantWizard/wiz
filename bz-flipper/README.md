@@ -27,6 +27,43 @@ That updates prices first: about 30 minutes the first time, about 8 after that. 
 use Coflnet's history at half its rate limit and stop if refused. `--items 200` halves
 the work.
 
+## The craft finder
+
+The front page. It works from live prices alone, in your browser, in well under a second.
+
+| What | Where |
+|---|---|
+| **Depth**, both ways | `crafts.mjs`: `walk`. Instant buys climb the real sell offers and a craft is dropped if they run out; "instant-selling them all" goes down the real buy orders |
+| **Competition** | `record.py` measures the share of trades an order gets; `fills` uses it |
+| **Recipe trees and the deep-tree penalty** | `source`, `HASSLE`: every extra part or step must save 300k |
+| **Buy order or instant-buy**, per part | `buy` |
+| **Batch size, direct flips, hauling** | `size`, `flip`; items that fit in sacks barely count |
+| **Pumped prices** | `price`: 15% above usual is counted at the usual price |
+| **What to run together** | `set`: shares coins, slots and depth |
+
+How fills are known: `record.py` follows imaginary orders through real trades. The rule for who
+gets a trade was checked by attaching to other players' real orders instead: 12,532 new best
+orders on 546 items, each watched for up to an hour as its amount shrank. Buy orders really
+filled 38% (the rule said 35%) and sell offers 39% (38%); over 90% were within 10 points.
+(An order that vanished counts as filled if enough trades happened that minute, else as
+cancelled.) On 22 of our own orders the rule said 36% and 40% filled. Batches
+are sized to the *middle* outcome for that item, not the average, because orders usually get
+little and now and then a lot. Sized like that, orders filled 64-86% of their units on later
+data, and `HIT` takes that off the profit for every order a flip needs.
+
+Whole days of profit haven't been tested against real flips. For scale:
+[bazaar-calc](https://github.com/Goofythesecond/bazaar-calc), whose way of counting real trades
+this borrows, checked its orders every 5 minutes all day and made about 163M a day over 200
+simulated trades, 53% of what it had predicted.
+
+Not covered: forge recipes, and parts only sold on the auction house. After a game update run
+`build_crafts.py`. To measure again how often people outbid each other, leave `record.py`
+running for at least 3 hours. Tests: `node --test crafts.test.mjs`.
+
+## The older planner
+
+At `/replay`. The rest of this file is about it.
+
 ## Where everything is
 
 | What | Where |
@@ -40,7 +77,7 @@ the work.
 | Your time per visit | `profit.py`: `effort` |
 | Which flips to run together | `profit.py`: `choose` |
 | Price history | `history.py` |
-| Web page | `index.html`, `service.py`, `web.py` |
+| Web page | `replay.html`, `service.py`, `web.py` |
 | Cloudflare site | `cloudflare/` |
 | Which books combine | `build_books.py` |
 | Would it have worked? | `backtest.py` |
@@ -88,7 +125,10 @@ To try it locally: `cd cloudflare && npm install && npm run dev`.
    orders that did filled 37-50% more than ones 0.1 past it.
 7. **Luck.** Out of thousands of flips the best-looking are partly lucky, so erratic
    ones are marked down (`Result.expected`).
-7. **Your set.** The best mix for your coins, order slots, minutes and forge.
+8. **No junk.** Nothing that sells for under 100k each (you can change that), makes under
+   700k an hour, needs over a third of your coins, over an inventory (2,304) of any one
+   item or over 40 anvil combines. The forge is off unless you pass `--forge-slots`.
+9. **Your set.** The best mix for your coins, order slots and minutes.
 
 ## Backtest
 
@@ -103,6 +143,11 @@ visiting around the clock (margin x volume, the usual ranking, made 119M in the 
 | 6 hours | 15 | 282M (predicted 245M) | not run |
 
 Only a few combinable books had history then, and fusions weren't included.
+
+The tables here are from before the "No junk" rules, with the forge. With 1B coins, 21
+slots, no forge and at most an inventory of each item, plans made at 32 moments on 25-28
+December, buying for 12 hours and selling for 24, made the same profit with the price, size
+and one-third rules as without them. Flips that lost money went from 1.1% to 0.6%.
 
 With fewer check-ins, on 24-29 December (20 minutes each, coins per day):
 
