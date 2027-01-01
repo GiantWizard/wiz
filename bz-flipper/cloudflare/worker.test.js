@@ -54,7 +54,7 @@ test("serves the page and its files, and nothing else", async () => {
 	const get = (path) => worker.fetch(new Request(`https://site.test${path}`), env);
 	assert.match(await (await get("/")).text(), /finder\.mjs/);
 	assert.match(await (await get("/replay")).text(), /planner\.js/);
-	for (const path of ["/finder.mjs", "/crafts.json", "/usual.json"]) assert.equal((await get(path)).status, 200);
+	for (const path of ["/math", "/finder.mjs", "/crafts.json", "/usual.json"]) assert.equal((await get(path)).status, 200);
 	assert.equal((await get("/python/profit.py")).status, 200);
 	for (const path of ["/worker.js", "/constructor", "/api/history/0/1"]) assert.equal((await get(path)).status, 404);
 });

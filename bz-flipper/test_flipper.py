@@ -223,7 +223,7 @@ class Usual(unittest.TestCase):
         for p in (100, 101, 900):
             usual.look({"X": {"sell_summary": level(p), "buy_summary": level(2 * p)},
                         "Y": {"sell_summary": level(5) if p == 900 else [], "buy_summary": []}}, seen)
-        self.assertEqual(usual.usual(seen, 3), {"X": [101, 202]})  # Y was hardly ever there
+        self.assertEqual(usual.usual(seen, 3), {"X": [101, 202, 40, 0]})  # beaten twice in 3 looks; Y was hardly ever there
 
 
 class Web(unittest.TestCase):

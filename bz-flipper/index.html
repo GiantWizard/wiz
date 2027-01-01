@@ -60,7 +60,7 @@
     <label>Coins (millions)<input name="coins" type="number" min="1" max="1000000" value="1000"></label>
     <label>Order slots<select name="slots"><option>14<option selected>21<option>28</select></label>
     <label>Hours until you're back<input name="away" type="number" min="1" max="24" step="0.5" value="3"></label>
-    <label>Least profit per item<select name="minEach"><option value="0">Any<option value="30000">30k<option value="100000" selected>100k<option value="500000">500k</select></label>
+    <label>Least profit per item<select name="minEach"><option value="0">Any<option value="30000" selected>30k<option value="100000">100k<option value="500000">500k</select></label>
     <label>Biggest pile of one item<select name="maxPile"><option value="2500">2.5k<option value="10000" selected>10k<option value="30000">30k<option value="">Any</select></label>
     <label>Sell tax<select name="tax"><option value="1.25">1.25%<option value="1.125" selected>1.125%<option value="1">1%</select></label>
     <button class="main" id="go">Find flips</button>
@@ -68,6 +68,7 @@
   <div class="small" id="skips"></div>
   <div id="out" aria-live="polite"></div>
   <p class="dim small">Expected profit allows for orders that only partly fill. It comes from replaying recorded prices, not from real flips. No forge recipes. Parts only sold on the auction house aren't covered.
+    <a href="/math" style="color:inherit">The math</a> ·
     <a href="/replay" style="color:inherit">Older planner</a></p>
 </main>
 <script type="module">
@@ -122,10 +123,18 @@ function copy(price) {
 const row = (text, note, price) => el("div", {className: "part"},
   el("span", {}, text, note ? el("span", {className: "dim small"}, ` ${note}`) : null), price ? copy(price) : null);
 
+// Units that trade between two outbids: wiz's C10M calls these insta-fills.
+const beaten = (id, side) => usual?.[id]?.[2 + side];
+function turn(f) {
+  const times = beaten(f.item, 1), sold = f.demand / +form.elements.away.value;
+  if (times == null) return "";
+  return times < .2 ? "Sell offers here are rarely undercut. " : `Sell offers here are undercut about ${times < 10 ? times : Math.round(times)} times an hour, with about ${count(sold / times)} sold in between. `;
+}
+
 function steps(f) {
   const split = p => { const most = p.item.startsWith("ENCHANTMENT_") ? 256 : ORDER; return p.units > most ? `(${Math.ceil(p.units / most)} orders)` : ""; };
   return [
-    ...f.parts.filter(p => p.how == "order").map(p => row(`Buy order: ${count(p.units)} ${nice(p.item)}`, split(p), p.price)),
+    ...f.parts.filter(p => p.how == "order").map(p => row(`Buy order: ${count(p.units)} ${nice(p.item)}`, [split(p), beaten(p.item, 0) >= .2 ? `outbid ~${beaten(p.item, 0)}x an hour` : ""].filter(Boolean).join(", "), p.price)),
     ...f.parts.filter(p => p.how == "instant").map(p => row(`Instant-buy: ${count(p.units)} ${nice(p.item)}`, `(costs ${big(p.units * p.price)}, about ${exact(p.price)} each)`)),
     ...(f.make ?? []).map(m => row(`Craft ${nice(m.item)}`)),
     f.direct ? null : row(`Craft: ${count(f.n)} ${nice(f.item)}`),
@@ -135,7 +144,7 @@ function steps(f) {
 
 function facts(f) {
   const needs = [...new Set([f.needs, ...(f.make ?? []).map(m => m.needs)].filter(Boolean))];
-  return [el("p", {className: "dim small num"}, `Players usually buy about ${count(f.demand)} while you're away. Costs ${big(f.coins)}. About ${Math.round(f.chanceOfProfit * 100)}% likely to make money. ` +
+  return [el("p", {className: "dim small num"}, `Players usually buy about ${count(f.demand)} while you're away. ${turn(f)}Costs ${big(f.coins)}. About ${Math.round(f.chanceOfProfit * 100)}% likely to make money. ` +
       (f.mayLose > 0 ? `If nothing sells and the buy orders halve, you lose ${big(f.mayLose)}.` : "Still makes money if nothing sells and the buy orders halve.")),
     needs.length ? el("p", {className: "small"}, `Needs ${needs.join(", ")}.`) : null].filter(Boolean);
 }

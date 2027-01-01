@@ -1,9 +1,10 @@
-"""Measures each item's usual prices, so the finder can spot pumped ones. Leave it running
+"""Measures each item's usual prices, so the finder can spot pumped ones, and how often its
+best price gets beaten, which the page shows. Leave it running
 for half a day, then stop it with Ctrl+C:
     python3 usual.py
 
-Writes usual.json: item -> [usual best buy order, usual best sell offer], the middle of one
-look a minute. The page ignores it once it's 2 weeks old."""
+Writes usual.json: item -> [usual best buy order, usual best sell offer, times an hour the
+best buy order is beaten, and the best sell offer]. It looks once a minute, so it misses some. The page ignores it once it's 2 weeks old."""
 
 import json
 import statistics
@@ -17,15 +18,20 @@ URL = "https://api.hypixel.net/v2/skyblock/bazaar"
 def look(products, seen):
     for item, p in products.items():
         for side, kept in zip(("sell_summary", "buy_summary"), seen.setdefault(item, ([], []))):
-            if p[side]:
-                kept.append(p[side][0]["pricePerUnit"])
+            kept.append(p[side][0]["pricePerUnit"] if p[side] else None)
 
 
 def usual(seen, looks):
     """Sides seen in under half of the looks count as unknown (0)."""
-    out = {i: [float(f"{statistics.median(s):.6g}") if len(s) * 2 > looks else 0 for s in sides]
-           for i, sides in sorted(seen.items())}
-    return {i: v for i, v in out.items() if any(v)}
+    out = {}
+    for item, sides in sorted(seen.items()):
+        known = [[p for p in s if p] for s in sides]
+        price = [float(f"{statistics.median(k):.6g}") if len(k) * 2 > looks else 0 for k in known]
+        beaten = [sum(1 for a, b in zip(s, s[1:]) if a and b and (b > a if buy else b < a))
+                  for s, buy in zip(sides, (True, False))]
+        if any(price):
+            out[item] = price + [round(b / looks * 60, 1) for b in beaten]
+    return out
 
 
 def main():

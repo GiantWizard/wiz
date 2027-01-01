@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The math behind the craft flips</title>
+<style>
+  :root { color-scheme: light dark;
+    --bg: light-dark(#f6f5f1, #16181a); --card: light-dark(#fff, #202326); --text: light-dark(#1d2023, #eceae4);
+    --dim: light-dark(#5f656b, #a0a6ab); --line: light-dark(#dedbd2, #34383c);
+    --go: light-dark(#0b6b4f, #4cc79c); --on-go: light-dark(#fff, #0d1b16); --warn: light-dark(#9a3412, #fdaa7c); }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
+  main { max-width: 780px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 1.5rem; margin: 0; }
+  h2 { font-size: 1.15rem; margin: 32px 0 8px; }
+  .dim { color: var(--dim); } .small { font-size: .875rem; } .warn { color: var(--warn); }
+  .f { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px 16px; margin: 12px 0; overflow-x: auto; font: italic 1.1rem/1.7 Cambria, Georgia, serif; }
+  .f span { font-style: normal; }
+  dl { display: grid; grid-template-columns: auto 1fr; gap: 2px 14px; margin: 8px 0; font-size: .925rem; }
+  dt { font: italic 1rem/1.5 Cambria, Georgia, serif; } dd { margin: 0; color: var(--dim); }
+  table { border-collapse: collapse; width: 100%; font-size: .925rem; margin: 12px 0; }
+  th, td { text-align: right; padding: 8px 0 8px 10px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+  th:first-child, td:first-child { text-align: left; padding-left: 0; } th { color: var(--dim); font-weight: 500; }
+  a { color: inherit; }
+</style>
+</head>
+<body>
+<main>
+  <h1>The math behind the craft flips</h1>
+  <p class="dim">You place orders, leave for <i>H</i> hours and come back. Everything here answers one question: what will really have filled? <a href="/">Back to the flips</a></p>
+
+  <h2>1. Profit on one craft</h2>
+  <div class="f">m = S (1 − tax) − Σ n<sub>i</sub> c<sub>i</sub></div>
+  <dl><dt>S</dt><dd>the price you can count on when you come back (section 5)</dd>
+    <dt>n<sub>i</sub></dt><dd>how many of part i one craft needs</dd>
+    <dt>c<sub>i</sub></dt><dd>top buy order + 0.1, or the real cost of instant-buying that many, one offer after another</dd></dl>
+  <p>Each part is tried both ways, and parts you can craft yourself are tried too. An extra step has to save at least 4%.</p>
+
+  <h2>2. How much reaches your order</h2>
+  <p>The moment someone beats your price, your order mostly stops. C10M, from wiz, is built on this:</p>
+  <div class="f">units per turn on top = <span>trades per hour ÷ times outbid per hour</span></div>
+  <p>Every card shows both numbers. They tell you what relisting would be worth. But you're away, so the finder needs the whole picture, including getting back on top when a rival sells out:</p>
+  <div class="f">F = R · v · H</div>
+  <dl><dt>F</dt><dd>units that reach your untouched order</dd><dt>v</dt><dd>the item's usual trades per hour on that side</dd>
+    <dt>R</dt><dd>your share: a random number, measured by replaying orders against recorded prices. It shrinks with more hours, and with more coins for rivals to fight over</dd></dl>
+
+  <h2>3. Why not a Poisson distribution?</h2>
+  <p>It's the textbook formula for "how many trades in an hour", and it assumes trades arrive independently. Bazaar trades come in bursts: one player dumps a whole inventory, then nothing. Real 3-hour stretches, for items that usually sell 6 to 150 in that time:</p>
+  <table><tr><th>In 3 hours<th>Poisson says<th>1 Jan, night<th>1 Jan, day</tr>
+    <tr><td>A quarter of usual sales or less<td>0.1%<td>13%<td>19%</tr>
+    <tr><td>At least the usual sales<td>49%<td>37%<td>19%</tr>
+    <tr><td>Double or more<td>0.1%<td>7%<td>4%</tr></table>
+  <p>So <i>R</i> isn't a formula. It's 12 measured outcomes, from almost nothing to a lot, for each mix of trading speed and hours.</p>
+
+  <h2>4. How many to make</h2>
+  <p>Too few leaves profit behind. Too many gets dumped into buy orders. Each batch size <i>n</i> is played out 64 times, with good and bad luck drawn for every order:</p>
+  <div class="f">made = <span>min</span><sub>i</sub> ⌊F<sub>i</sub> / n<sub>i</sub>⌋ &nbsp;&nbsp; sold = <span>min</span>(made, F<sub>sell</sub>)</div>
+  <div class="f">E(n) = <sup>1</sup>⁄<sub>64</sub> Σ [ sold · S(1 − tax) + D(made − sold) + P − spent ]</div>
+  <dl><dt>D(x)</dt><dd>what x leftovers fetch going down the real buy orders, after tax</dd><dt>P</dt><dd>what unused parts fetch</dd></dl>
+  <p>The best-looking flips are partly just lucky, so <i>E</i> is then cut by how much such flips fell short in old recordings.</p>
+
+  <h2>5. Prices that won't last</h2>
+  <div class="f">S = bid + k (ask − bid), &nbsp; S ≤ <span>usual price if the offer is over 10% above it</span></div>
+  <p><i>k</i> is 1 for normal gaps and falls to 0.75 for huge ones held a day, because that's how far they shrank in recordings. This does the job of mean reversion. The full version (Ornstein-Uhlenbeck) was tried as well and changed no results: few items sit far above their usual price.</p>
+  <p>Trends aren't used either. Whether a price had been rising or falling for 3 hours, sell orders over the next 3 filled about the same, 45-59%, and the middle price change was zero.</p>
+
+  <h2>6. Limits</h2>
+  <div class="f">n ≤ ¼ · v<sub>sell</sub> · H &nbsp;&nbsp;&nbsp; P(profit) ≥ 50% &nbsp;&nbsp;&nbsp; <span>worst case</span> ≤ 6% <span>of your coins</span></div>
+  <p>You share buyers with everyone else, so no batch is over a quarter of what really sells. The worst case is nothing selling and the buy orders halving. Least profit per item and biggest pile are yours to set.</p>
+
+  <h2>7. Which flips to run together</h2>
+  <div class="f"><span>value</span> = (E − effort) / trips − 0.4% · cost</div>
+  <p>Trips is 2 if you wait for buy orders and 1 if you instant-buy everything. Flips are taken by value per order slot, after charging a rent <i>λ</i> for every coin used. Several rents are tried, and the one whose set earns most in total wins.</p>
+
+  <h2>Does it work?</h2>
+  <p>In replays. Average profit for one round of buy, leave 3 hours, sell, leave 3 hours, with 1.2B coins:</p>
+  <table><tr><th>Method<th>1 Jan, night<th>1 Jan, day</tr>
+    <tr><td>This, as the page starts<td>47M<td>39M</tr>
+    <tr><td>This, if half as much fills<td>30M<td>24M</tr>
+    <tr><td>BazaarLens's ranking, same limits but 100k an item<td>23M<td>13M</tr>
+    <tr><td>C10M cost, as written in wiz<td>not run<td>15M</tr>
+    <tr><td><a href="https://minos.bz/math">Minos's page</a>, as we read it, with crafts<td>not run<td>14M</tr></table>
+  <p class="dim small">The night and day are two recordings of 9 to 12 hours on one holiday, and overlapping rounds. The page's settings were picked after seeing both, so a clean test is still to come. C10M and Minos ran without the limits. They're meant for players who stay and relist, which this doesn't test, and Minos's real code isn't public to us. No real orders have been checked.</p>
+</main>
+</body>
+</html>

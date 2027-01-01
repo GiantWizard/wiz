@@ -7,6 +7,7 @@ if (page.length !== 2) throw Error("replay.html changed: expected exactly one <s
 
 const files = {
 	"/": ["text/html", read("../index.html")],
+	"/math": ["text/html", read("../math.html")],
 	"/finder.mjs": ["text/javascript", read("../finder.mjs")],
 	"/crafts.json": ["application/json", read("../crafts.json")],
 	"/usual.json": ["application/json", read("../usual.json")],
