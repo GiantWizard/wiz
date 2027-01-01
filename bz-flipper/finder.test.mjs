@@ -53,6 +53,10 @@ test('direct flips keep only part of their modelled profit', () => {
 test('a craft people buy but rarely sell is still listed', () => {
   const p = base(); p.OUT = OUT({ sold: .01, bought: 5000 }); assert.equal(go(p, one, { direct: false })[0]?.item, 'OUT');
 });
+test('no junk: least profit per item and biggest pile', () => {
+  const each = 1.3e6 * (1 - .01125) - 2 * 400000.1; assert.ok(f0({ minEach: each * .9 })); assert.equal(f0({ minEach: each * 1.01 }), undefined);
+  const f = f0({ maxPile: 200 }); assert.ok(f.n < f0().n && f.parts[0].units <= 200);
+});
 test('real data: recipes kept, no forge, usual prices make sense', () => {
   const read = f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')), { crafts } = read('crafts.json'), { items } = read('usual.json');
   assert.ok(crafts.AMALGAMATED_CRIMSONITE_NEW.some(r => r.makes === 40)); assert.equal(crafts.NULL_OVOID[0].needs, 'Enderman Slayer 2');

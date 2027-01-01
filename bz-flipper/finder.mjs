@@ -23,6 +23,8 @@ export const DEFAULTS = {
   legCost: 120e3, loadCost: 60e3, stepCost: 100e3, // value of your clicking time, used for ranking only
   maxLoss: .06,          // most coins (share of all) a flip may lose if nothing sells and the buy orders halve
   maxRisk: 20,           // ...and at most this many times the expected profit
+  minEach: 0,            // least profit per item sold, if it sells
+  maxPile: Infinity,     // most of any one item to buy or make for a flip
   maxLoads: 12,          // most inventories to carry for one flip
   maxSpread: 3,          // sell offers this far above the buy orders (3 = four times) aren't believed
   pumped: 1.1,           // an offer this far above its usual price is counted at the usual price
@@ -96,7 +98,7 @@ export function pick({ products, crafts, coins = 1.2e9, slots = 21, hoursAway = 
       const unitLoads = ps.reduce((a, p) => a + p.n / (p.m.sack ? 4 : 1) / p.m.load, 0) + (v.direct ? 1 : 1) / out.load;
       const typical = out.cur[1].typ / .35; let lastN = 0;
       for (const f of [.1, .2, .35, .5, .75, 1, 1.4, 2, 3, 4.5]) { let n = Math.floor(typical * f); for (const [j, p] of ps.entries()) n = Math.min(n, Math.floor((inst.has(j) ? o.instantUnits * Math.min(1, p.m.load / 2240) : p.m.most) / p.n)); n = Math.min(n, out.most); if (v.makes > 1) n -= n % v.makes; if (n < 1) n = typical * f >= .35 ? (v.makes > 1 ? v.makes : 1) : 0; if (n <= lastN) continue; lastN = n;
-        let cost = 0, ok = true, carried = 0; const need = []; for (const [j, p] of ps.entries()) { const u = Math.ceil(p.n * n - 1e-9); if (inst.has(j) && u > o.instantUnits || u > p.m.most) ok = false; if (inst.has(j)) carried += u / Math.min(o.instantUnits, p.m.load); const c = inst.has(j) ? walk(p.m.asks, u) : u * (p.m.bid + .1); cost += c; need.push({ u, c: c / u, i: inst.has(j), se: inst.has(j) ? 0 : sizeEffect(u / Math.max(.01, p.m.rate[0])) }); } if (!ok || carried > 1.001 || !(cost < coins * o.maxShareOfCoins) || unitLoads * n > o.maxLoads) break;
+        let cost = 0, ok = true, carried = 0; const need = []; for (const [j, p] of ps.entries()) { const u = Math.ceil(p.n * n - 1e-9); if (inst.has(j) && u > o.instantUnits || u > p.m.most) ok = false; if (inst.has(j)) carried += u / Math.min(o.instantUnits, p.m.load); const c = inst.has(j) ? walk(p.m.asks, u) : u * (p.m.bid + .1); cost += c; need.push({ u, c: c / u, i: inst.has(j), se: inst.has(j) ? 0 : sizeEffect(u / Math.max(.01, p.m.rate[0])) }); } if (n > o.maxPile || need.some(q => q.u > o.maxPile)) break; if (net - cost / n < o.minEach) continue; if (!ok || carried > 1.001 || !(cost < coins * o.maxShareOfCoins) || unitLoads * n > o.maxLoads) break;
         const risk = cost - .5 * dump(out, n); if (risk > o.maxLoss * coins) break;
         const so = sizeEffect(n / Math.max(.01, out.rate[1])), bidnet = dump(out, n) / n * fall(intervals); let e = 0, win = 0;
         for (let k = 0; k < NS; k++) { let sets = n, spent = 0; const got = ps.map((p, j) => { const q = need[j]; const g = q.i ? q.u : Math.min(q.u, Math.floor(quant(p.m.cur[0].c, SC[j + 1][k]) * q.se)); spent += g * q.c; sets = Math.min(sets, Math.floor(g / p.n + 1e-9)); return g; });

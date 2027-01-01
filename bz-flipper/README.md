@@ -41,6 +41,7 @@ a day: place orders, leave, come back.
 | **Buy order or instant-buy**, per part | `modes` |
 | **Pumped prices** | `pumped`: 10% above usual counts as the usual price; `maxSpread` drops unbelievable spreads |
 | **Losses** | `maxLoss`: a flip may lose at most 6% of your coins if nothing sells and buy orders halve |
+| **No junk** | `minEach`, `maxPile`: by default the page wants 100k profit per item and no more than 10,000 of anything |
 | **What to run together** | `choose`: shares coins and slots |
 
 ### Does it work?
@@ -52,13 +53,14 @@ starts, 1.2B coins, 21 slots:
 
 | | 1 hour | 3 hours | 4 hours | 3 hours, half the fills |
 |---|---|---|---|---|
-| **This** | 38M | 72M | 81M | 43M |
+| **This**, no limits | 38M | 72M | 81M | 43M |
+| **This**, as the page starts | not run | 50M | not run | 24M |
 | [BazaarLens](https://github.com/Brickiyy/bazaarlens)'s ranking | 7M | 22M | 28M | 12M |
 | [FlipFlop](https://github.com/whatsaxis/flipflop)'s ranking | 8M | 11M | 8M | 8M |
 | Random flips that look profitable | 4M | 4M | 5M | 0M |
 
-The worst 3-hour round made 30M. Rounds made 0-21% more than predicted here (26% less
-with half the fills), but 28-38% less for an earlier version on another day, so don't count on the
+The worst 3-hour round made 23M with the page's limits, 30M without. Rounds made 0-21% more
+than predicted here (with half the fills, 26-47% less), but 28-38% less for an earlier version on another day, so don't count on the
 predictions. The 8 starts
 overlap, so this is closer to one or two tests than eight, all on one holiday night. Only the
 ranking rules of those tools were tested, not the whole apps. Half the fills is the fairer guess if others keep

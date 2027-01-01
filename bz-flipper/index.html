@@ -60,6 +60,8 @@
     <label>Coins (millions)<input name="coins" type="number" min="1" max="1000000" value="1000"></label>
     <label>Order slots<select name="slots"><option>14<option selected>21<option>28</select></label>
     <label>Hours until you're back<input name="away" type="number" min="1" max="24" step="0.5" value="3"></label>
+    <label>Least profit per item<select name="minEach"><option value="0">Any<option value="30000">30k<option value="100000" selected>100k<option value="500000">500k</select></label>
+    <label>Biggest pile of one item<select name="maxPile"><option value="2500">2.5k<option value="10000" selected>10k<option value="30000">30k<option value="">Any</select></label>
     <label>Sell tax<select name="tax"><option value="1.25">1.25%<option value="1.125" selected>1.125%<option value="1">1%</select></label>
     <button class="main" id="go">Find flips</button>
   </form>
@@ -148,7 +150,7 @@ function show(set) {
   const sum = k => set.reduce((a, f) => a + f[k], 0), out = $("out");
   const slots = set.reduce((a, f) => a + Math.max(1, f.parts.filter(p => p.how == "order").length), 0);
   out.replaceChildren(el("h2", {}, "Do these together"));
-  if (!set.length) return out.append(el("p", {}, "Nothing worth doing right now with these settings. Try more coins, or come back later."));
+  if (!set.length) return out.append(el("p", {}, "Nothing worth doing right now with these settings. Try a lower least profit, a bigger pile or more coins."));
   out.append(el("p", {className: "num"}, `Expect about ${big(sum("expected"))} once it's all sold. Uses ${big(sum("coins"))} coins and ${slots} order slots.`),
     el("p", {className: "dim small"}, "Now: place the buy orders, and craft and list anything you can instant-buy. Next visit: craft what filled and list it. It sells by the visit after."));
   for (const f of set) out.append(el("section", {className: "card"},
@@ -175,7 +177,7 @@ const ready = () => Promise.all([get("/crafts.json", "recipes"), get("/usual.jso
 function find() {
   const f = Object.fromEntries(new FormData(form));
   show(pick({ products: live.products, crafts: data, coins: f.coins * 1e6, slots: +f.slots, hoursAway: +f.away,
-    tax: f.tax / 100, usual, options: { exclude: skip } }));
+    tax: f.tax / 100, usual, options: { exclude: skip, minEach: +f.minEach, maxPile: +f.maxPile || Infinity } }));
 }
 form.onsubmit = async e => {
   e.preventDefault();
