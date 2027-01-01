@@ -62,6 +62,11 @@ test('never more than your share of what really sells', () => {
   const p = base(); p.OUT = OUT({ bought: .2 }); assert.equal(go(p, one, { direct: false, maxShare: .25 }).length, 0); // not even one
 });
 test('least chance of profit', () => { const w = f0().chanceOfProfit; assert.ok(f0({ minWin: w - .1 })); assert.equal(f0({ minWin: .99 }), undefined); });
+test('a step past the best price is paid for on both sides', () => {
+  const f = f0({ step: .01 }), o = f0(); assert.equal(f.parts[0].price, 405000); assert.equal(f.sellAt, 1297000); assert.equal(f.undercut, 3000); // 1% of 500k and of 300k
+  assert.equal(f.coins, f.parts[0].units * 405000); assert.ok(f.expected / f.n < o.expected / o.n);
+  const p = base(); p.PART = mk([[4e5, 1e6]], [[4.2e5, 1e6]], 5000, 5000); const sell = step => go(p, one, { direct: false, orders: false, step })[0].expected; assert.ok(sell(.1) < sell(0)); // parts bought instantly, so only the sale differs
+});
 test('real data: recipes kept, no forge, usual prices make sense', () => {
   const read = f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')), { crafts } = read('crafts.json'), { items } = read('usual.json');
   assert.ok(crafts.AMALGAMATED_CRIMSONITE_NEW.some(r => r.makes === 40)); assert.equal(crafts.NULL_OVOID[0].needs, 'Enderman Slayer 2');

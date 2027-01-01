@@ -76,6 +76,13 @@ reversion, trends, and sizing by units per outbid (wiz's C10M and
 [Minos](https://minos.bz/math)). Feeding measured outbid rates into `reachCurve` helped by day
 (68M) but not at night, so it waits for more data; for now the page only shows them.
 
+Recorded rivals can't react to you. Real new best prices are beaten in 2-3 minutes (median), and
+replayed that way, with the page's limits, rounds made 28M at night and 24M by day: plan on that. So
+`step` goes 1% of the gap past the best price instead of 0.1, which real rivals took 6-13 minutes
+to beat (few orders, so not certain). At 6 minutes that makes 33M and 26M; if it buys no time it costs
+up to 7%. Bayesian updating, a Hawkes-style burst model, survival
+analysis and Kelly sizing were tested too, and made no clear difference.
+
 Not covered: forge recipes, parts only sold on the auction house, and what you already hold or
 have on order. After a game update run `build_crafts.py`. Run `usual.py` for half a day every
 two weeks, or pumped prices go unnoticed. Tests: `node --test finder.test.mjs`.
