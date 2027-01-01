@@ -22,8 +22,8 @@ REFRESH = 3600         # seconds between history updates
 AFTER_REFUSAL = 86400  # if Coflnet refuses us, leave it alone for a day
 
 FILES = {"/": ("index.html", "text/html"), "/replay": ("replay.html", "text/html"),
-         "/crafts.mjs": ("crafts.mjs", "text/javascript"), "/crafts.json": ("crafts.json", "application/json"),
-         "/rates.json": ("rates.json", "application/json")}
+         "/finder.mjs": ("finder.mjs", "text/javascript"), "/crafts.json": ("crafts.json", "application/json"),
+         "/usual.json": ("usual.json", "application/json")}
 
 status = {"message": "Starting", "refused": False}
 planning = threading.Lock()  # planning is heavy, so one at a time

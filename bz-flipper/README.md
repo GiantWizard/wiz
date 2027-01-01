@@ -29,36 +29,44 @@ the work.
 
 ## The craft finder
 
-The front page. It works from live prices alone, in your browser, in well under a second.
+The front page: `finder.mjs`, run in your browser on live prices. Made for a few short visits
+a day: place orders, leave, come back.
 
-| What | Where |
+| What | Where in `finder.mjs` |
 |---|---|
-| **Depth**, both ways | `crafts.mjs`: `walk`. Instant buys climb the real sell offers and a craft is dropped if they run out; "instant-selling them all" goes down the real buy orders |
-| **Competition** | `record.py` measures the share of trades an order gets; `fills` uses it |
-| **Recipe trees and the deep-tree penalty** | `source`, `HASSLE`: every extra part or step must save 300k |
-| **Buy order or instant-buy**, per part | `buy` |
-| **Batch size, direct flips, hauling** | `size`, `flip`; items that fit in sacks barely count |
-| **Pumped prices** | `price`: 15% above usual is counted at the usual price |
-| **What to run together** | `set`: shares coins, slots and depth |
+| **Competition** | `reachCurve`: how many units reach an order nobody touches while you're away, from nothing to a lot |
+| **Batch size** | each size is tried against 64 such outcomes for every order; leftovers are instant-sold |
+| **Depth**, both ways | `walk` climbs the sell offers, `dump` goes down the buy orders |
+| **Recipe trees and the deep-tree penalty** | `cheapest`: making a part must save 4%, and each extra step costs `stepCost` |
+| **Buy order or instant-buy**, per part | `modes` |
+| **Pumped prices** | `pumped`: 10% above usual counts as the usual price; `maxSpread` drops unbelievable spreads |
+| **Losses** | `maxLoss`: a flip may lose at most 6% of your coins if nothing sells and buy orders halve |
+| **What to run together** | `choose`: shares coins and slots |
 
-How fills are known: `record.py` follows imaginary orders through real trades. The rule for who
-gets a trade was checked by attaching to other players' real orders instead: 12,532 new best
-orders on 546 items, each watched for up to an hour as its amount shrank. Buy orders really
-filled 38% (the rule said 35%) and sell offers 39% (38%); over 90% were within 10 points.
-(An order that vanished counts as filled if enough trades happened that minute, else as
-cancelled.) On 22 of our own orders the rule said 36% and 40% filled. Batches
-are sized to the *middle* outcome for that item, not the average, because orders usually get
-little and now and then a lot. Sized like that, orders filled 64-86% of their units on later
-data, and `HIT` takes that off the profit for every order a flip needs.
+### Does it work?
 
-Whole days of profit haven't been tested against real flips. For scale:
-[bazaar-calc](https://github.com/Goofythesecond/bazaar-calc), whose way of counting real trades
-this borrows, checked its orders every 5 minutes all day and made about 163M a day over 200
-simulated trades, 53% of what it had predicted.
+In replays, yes. With real orders it hasn't been tested. It was finished and locked first, then
+run on a new recording: 12.5 hours of every item, the night of 31 December 2026. One round is
+buy, leave, sell, leave, so it takes twice the hours shown. Average profit a round over 8
+starts, 1.2B coins, 21 slots:
 
-Not covered: forge recipes, and parts only sold on the auction house. After a game update run
-`build_crafts.py`. To measure again how often people outbid each other, leave `record.py`
-running for at least 3 hours. Tests: `node --test crafts.test.mjs`.
+| | 1 hour | 3 hours | 4 hours | 3 hours, half the fills |
+|---|---|---|---|---|
+| **This** | 38M | 72M | 81M | 43M |
+| [BazaarLens](https://github.com/Brickiyy/bazaarlens)'s ranking | 7M | 22M | 28M | 12M |
+| [FlipFlop](https://github.com/whatsaxis/flipflop)'s ranking | 8M | 11M | 8M | 8M |
+| Random flips that look profitable | 4M | 4M | 5M | 0M |
+
+The worst 3-hour round made 30M. Rounds made 0-21% more than predicted here (26% less
+with half the fills), but 28-38% less for an earlier version on another day, so don't count on the
+predictions. The 8 starts
+overlap, so this is closer to one or two tests than eight, all on one holiday night. Only the
+ranking rules of those tools were tested, not the whole apps. Half the fills is the fairer guess if others keep
+outbidding you.
+
+Not covered: forge recipes, parts only sold on the auction house, and what you already hold or
+have on order. After a game update run `build_crafts.py`. Run `usual.py` for half a day every
+two weeks, or pumped prices go unnoticed. Tests: `node --test finder.test.mjs`.
 
 ## The older planner
 

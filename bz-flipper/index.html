@@ -42,7 +42,7 @@
   th, td { text-align: right; padding: 8px 10px 8px 0; border-bottom: 1px solid var(--line); white-space: nowrap; }
   th:first-child, td:first-child { text-align: left; }
   th { color: var(--dim); font-weight: 500; }
-  .skips button { margin: 0 6px 6px 0; }
+  #skips button { margin: 0 6px 6px 0; }
   .price { flex: 1; }
   details.card > summary { cursor: pointer; min-height: 32px; list-style-position: outside; margin-left: 16px; }
   details.card > summary b { font-weight: 600; }
@@ -59,23 +59,20 @@
   <form id="settings">
     <label>Coins (millions)<input name="coins" type="number" min="1" max="1000000" value="1000"></label>
     <label>Order slots<select name="slots"><option>14<option selected>21<option>28</select></label>
-    <label>Time on now<select name="online"><option value="0">Quick visit<option value="0.5">30 min relisting<option value="1">1 hour relisting<option value="2">2 hours relisting</select></label>
-    <label>Then away for (hours)<input name="away" type="number" min="0" max="24" step="0.5" value="3"></label>
-    <label>Least profit per item<select name="minEach"><option value="0">Any<option value="30000">30k<option value="100000" selected>100k<option value="500000">500k<option value="1000000">1M</select></label>
-    <label>Most inventories to carry<select name="trips"><option>1<option selected>4<option>10<option value="1000">Any</select></label>
-    <label>If it won't sell<select name="risk"><option value="0">Never lose money<option value="1" selected>Risk up to the profit<option value="">Any risk</select></label>
+    <label>Hours until you're back<input name="away" type="number" min="1" max="24" step="0.5" value="3"></label>
     <label>Sell tax<select name="tax"><option value="1.25">1.25%<option value="1.125" selected>1.125%<option value="1">1%</select></label>
     <button class="main" id="go">Find flips</button>
   </form>
   <div class="small" id="skips"></div>
   <div id="out" aria-live="polite"></div>
-  <p class="dim small">Fills are measured by following imaginary orders through real trades. The expected profit allows for orders that only partly fill. No forge recipes. Parts only sold on the auction house aren't covered.
+  <p class="dim small">Expected profit allows for orders that only partly fill. It comes from replaying recorded prices, not from real flips. No forge recipes. Parts only sold on the auction house aren't covered.
     <a href="/replay" style="color:inherit">Older planner</a></p>
 </main>
 <script type="module">
-import { Finder, ORDER } from "/crafts.mjs";
+import { pick } from "/finder.mjs";
 const $ = id => document.getElementById(id), form = $("settings");
-let skip = [], data, rates;
+const ORDER = 71680; // most items in one order
+let skip = [], data, usual, live;
 try {
   const old = JSON.parse(localStorage.crafts || "{}");
   // Items skipped in the older planner stay skipped
@@ -124,53 +121,45 @@ const row = (text, note, price) => el("div", {className: "part"},
   el("span", {}, text, note ? el("span", {className: "dim small"}, ` ${note}`) : null), price ? copy(price) : null);
 
 function steps(f) {
-  const orders = f.parts.filter(p => p.how == "order"), instant = f.parts.filter(p => p.how == "instant");
-  const split = n => n > ORDER ? `(${Math.ceil(n / ORDER)} orders)` : "";
+  const split = p => { const most = p.item.startsWith("ENCHANTMENT_") ? 256 : ORDER; return p.units > most ? `(${Math.ceil(p.units / most)} orders)` : ""; };
   return [
-    ...orders.map(p => row(`Buy order: ${count(p.units)} ${nice(p.item)}`, split(p.units), p.price)),
-    ...instant.map(p => row(`Instant-buy: ${count(p.units)} ${nice(p.item)}`, `(costs ${big(p.coins)}, stop above ${exact(p.price)})`)),
-    ...f.crafts.map(c => row(`Craft: ${count(c.units)} ${nice(c.item)}`)),
+    ...f.parts.filter(p => p.how == "order").map(p => row(`Buy order: ${count(p.units)} ${nice(p.item)}`, split(p), p.price)),
+    ...f.parts.filter(p => p.how == "instant").map(p => row(`Instant-buy: ${count(p.units)} ${nice(p.item)}`, `(costs ${big(p.units * p.price)}, about ${exact(p.price)} each)`)),
+    ...(f.make ?? []).map(m => row(`Craft ${nice(m.item)}`)),
     f.direct ? null : row(`Craft: ${count(f.n)} ${nice(f.item)}`),
-    row(`Sell offer: ${count(f.n)} ${nice(f.item)}`, "", f.price),
+    row(`Sell offer: ${count(f.n)} ${nice(f.item)}`, "if still the best price", f.sellAt),
   ].filter(Boolean);
 }
 
 function facts(f) {
-  const out = [`Costs ${big(f.coins)}. About ${count(f.perDay)} are instant-bought a day.`];
-  out.push(f.dump == null ? "There aren't enough buy orders to instant-sell this many."
-    : f.dump >= 0 ? `Instant-selling them all still makes ${big(f.dump)}.` : `Instant-selling them all would lose ${big(-f.dump)}.`);
-  const box = [el("p", {className: "dim small num"}, out.join(" "))];
-  if (f.needs.length) box.push(el("p", {className: "small"}, `Needs ${f.needs.join(", ")}.`));
-  if (f.pumped) box.push(el("p", {className: "warn small"}, `Price is above its usual ${big(f.usual)}, so profit is counted at the usual price.`));
-  return box;
+  const needs = [...new Set([f.needs, ...(f.make ?? []).map(m => m.needs)].filter(Boolean))];
+  return [el("p", {className: "dim small num"}, `Costs ${big(f.coins)}. About ${Math.round(f.chanceOfProfit * 100)}% likely to make money. ` +
+      (f.mayLose > 0 ? `If nothing sells and the buy orders halve, you lose ${big(f.mayLose)}.` : "Still makes money if nothing sells and the buy orders halve.")),
+    needs.length ? el("p", {className: "small"}, `Needs ${needs.join(", ")}.`) : null].filter(Boolean);
 }
 
 function skipButton(f) {
   const no = el("button", {type: "button", title: "Never suggest this item"}, "Can't do this");
-  no.onclick = () => { skip = [...new Set([...skip, f.item])]; save(); skips(); no.disabled = true; no.textContent = "Skipped next time"; };
+  no.onclick = () => { skip = [...new Set([...skip, f.item])]; save(); skips(); find(); };
   return no;
 }
-const line = f => `${count(f.n)}, expect ${big(f.real)} (${big(f.profit / f.n)} each if sold)`;
 
-function show(set, all) {
-  const sum = k => set.reduce((a, f) => a + f[k], 0), out = $("out"), used = new Set(set.map(f => f.item));
+function show(set) {
+  const sum = k => set.reduce((a, f) => a + f[k], 0), out = $("out");
+  const slots = set.reduce((a, f) => a + Math.max(1, f.parts.filter(p => p.how == "order").length), 0);
   out.replaceChildren(el("h2", {}, "Do these together"));
-  if (!set.length) out.append(el("p", {}, "Nothing worth doing with these settings. Try a lower least profit, more coins or more time on."));
-  else out.append(el("p", {className: "num"}, `Expect about ${big(sum("real"))}, or ${big(sum("profit"))} if everything fills and sells. Uses ${big(sum("coins"))} coins and ${sum("slots")} order slots.`),
-    el("p", {className: "dim small"}, +form.elements.online.value ? "Check your orders every 10 minutes while you're on, and relist any that got outbid."
-      : "Buy orders take a visit to fill, so craft and list those next time you're on."));
+  if (!set.length) return out.append(el("p", {}, "Nothing worth doing right now with these settings. Try more coins, or come back later."));
+  out.append(el("p", {className: "num"}, `Expect about ${big(sum("expected"))} once it's all sold. Uses ${big(sum("coins"))} coins and ${slots} order slots.`),
+    el("p", {className: "dim small"}, "Now: place the buy orders, and craft and list anything you can instant-buy. Next visit: craft what filled and list it. It sells by the visit after."));
   for (const f of set) out.append(el("section", {className: "card"},
-    el("div", {className: "head"}, el("div", {}, el("h3", {}, nice(f.item)), el("div", {className: "num"}, line(f))), skipButton(f)),
+    el("div", {className: "head"}, el("div", {}, el("h3", {}, nice(f.item)), el("div", {className: "num"}, `${count(f.n)}, expect ${big(f.expected)}`)), skipButton(f)),
     ...facts(f), ...steps(f)));
-  const rest = all.filter(f => !used.has(f.item)).slice(0, 30);
-  if (rest.length) out.append(el("h2", {}, "Other flips, each on its own"), ...rest.map(f => el("details", {className: "card"},
-    el("summary", {className: "num"}, el("b", {}, nice(f.item)), `: ${line(f)}`), ...facts(f), ...steps(f), skipButton(f))));
 }
 
 function skips() {
   $("skips").replaceChildren(...(skip.length ? [el("details", {}, el("summary", {}, `Skipping ${skip.length} (press one to undo)`), ...skip.map(i => {
     const b = el("button", {type: "button"}, nice(i));
-    b.onclick = () => { skip = skip.filter(x => x != i); save(); skips(); };
+    b.onclick = () => { skip = skip.filter(x => x != i); save(); skips(); if (live) find(); };
     return b;
   }))] : []));
 }
@@ -180,22 +169,24 @@ async function get(url, what) {
   if (!reply?.ok) throw Error(`Couldn't load ${what}. Try again in a minute.`);
   return reply.json();
 }
-const ready = () => Promise.all([get("/crafts.json", "recipes"), get("/rates.json", "outbid rates")]).then(([d, r]) => { data = d; rates = r; skips(); });
+const ready = () => Promise.all([get("/crafts.json", "recipes"), get("/usual.json", "usual prices")]).then(([d, u]) => {
+  data = d; usual = Date.now() / 1000 - u.measured < 14 * 86400 ? u.items : null; skips(); });
 
+function find() {
+  const f = Object.fromEntries(new FormData(form));
+  show(pick({ products: live.products, crafts: data, coins: f.coins * 1e6, slots: +f.slots, hoursAway: +f.away,
+    tax: f.tax / 100, usual, options: { exclude: skip } }));
+}
 form.onsubmit = async e => {
   e.preventDefault();
   save();
-  const f = Object.fromEntries(new FormData(form)), go = $("go");
+  const go = $("go");
   go.disabled = true; go.textContent = "Checking depth";
   try {
     if (!data) await ready();
-    const live = await get("https://api.hypixel.net/v2/skyblock/bazaar", "live prices from Hypixel");
-    if (Date.now() - live.lastUpdated > 600e3) throw Error("Hypixel's prices are more than 10 minutes old. Try again later.");
-    const finder = new Finder(live.products, data, rates, {
-      coins: f.coins * 1e6, slots: +f.slots, online: +f.online, away: +f.away, trips: +f.trips, tax: f.tax / 100, most: 8,
-      minEach: +f.minEach, minTotal: 1e6, risk: f.risk === "" ? null : +f.risk, skip, now: Date.now() / 1000 });
-    const all = finder.all();
-    show(finder.set(all), all);
+    live = await get("https://api.hypixel.net/v2/skyblock/bazaar", "live prices from Hypixel");
+    if (Date.now() - live.lastUpdated > 600e3) { live = null; throw Error("Hypixel's prices are more than 10 minutes old. Try again later."); }
+    find();
   } catch (err) { $("out").replaceChildren(el("p", {className: "warn"}, err.message)); }
   go.disabled = false; go.textContent = "Find flips";
 };

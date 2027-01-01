@@ -1,4 +1,4 @@
-"""Rebuild crafts.json (what crafts.mjs reads) after a game update. Needs a copy of
+"""Rebuild crafts.json (what finder.mjs reads) after a game update. Needs a copy of
 https://github.com/NotEnoughUpdates/NotEnoughUpdates-REPO:
     python3 build_crafts.py path/to/items path/to/constants/sacks.json
 

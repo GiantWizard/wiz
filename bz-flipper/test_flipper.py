@@ -13,8 +13,8 @@ import flipper
 import flips
 import history
 import recipes
-import record
 import service
+import usual
 import web
 from history import Item, flow, on_grid
 from profit import PER_COMBINE, Plan, Position, Result, choose, effort, ladder_trade, replay
@@ -217,28 +217,13 @@ class YourOrders(unittest.TestCase):
         self.assertEqual(flipper.placed(steps), [["X", "buy_summary", 19], ["A", "sell_summary", 10.1]])
 
 
-class Record(unittest.TestCase):
-    def test_follows_an_order_through_real_trades(self):
-        book = lambda best, sold: {"X": ([(best, 50), (90, 9)], [(120, 5)], sold, 168)}
-        m = record.Meter()
-        m.update(0, book(100, 1000))        # ours goes in at 100.1
-        got = lambda: m.open["X", 1][1][2]  # the one left alone
-        m.update(60, book(100, 1030))
-        self.assertEqual(got(), 30)         # first in line: gets all 30
-        m.update(120, book(100.1, 1070))    # a tie: 50 are in front now
-        m.update(180, book(100.1, 1130))    # 60 sold, 10 of them reach us
-        self.assertEqual(got(), 40)
-        m.update(240, book(100.1, 900))     # old trades expiring aren't sales
-        self.assertEqual(got(), 40)
-        m.update(900, book(100, 900))       # too long without looking: start again
-        self.assertEqual(got(), 0)
-
-    def test_keeps_the_share_of_the_usual_rate(self):
-        m = record.Meter()
-        for n in range(61):
-            m.update(n * 60, {"X": ([(100, 5)], [(120, 5)], 1680 + n, 168)})  # usually 10 an hour, now 60
-        self.assertEqual([len(x) for x in m.share["X", 1]], [1, 1, 0, 0])
-        self.assertAlmostEqual(m.share["X", 1][1][0], 6)
+class Usual(unittest.TestCase):
+    def test_usual_price_is_the_middle_one(self):
+        seen, level = {}, lambda p: [{"pricePerUnit": p}]
+        for p in (100, 101, 900):
+            usual.look({"X": {"sell_summary": level(p), "buy_summary": level(2 * p)},
+                        "Y": {"sell_summary": level(5) if p == 900 else [], "buy_summary": []}}, seen)
+        self.assertEqual(usual.usual(seen, 3), {"X": [101, 202]})  # Y was hardly ever there
 
 
 class Web(unittest.TestCase):
@@ -349,7 +334,7 @@ class Web(unittest.TestCase):
         try:
             self.assertIn(b"Find flips", urllib.request.urlopen(url).read())
             self.assertIn(b"Plan my visit", urllib.request.urlopen(url + "/replay").read())
-            self.assertIn(b"class Finder", urllib.request.urlopen(url + "/crafts.mjs").read())
+            self.assertIn(b"export function pick", urllib.request.urlopen(url + "/finder.mjs").read())
             form = urllib.request.Request(url + "/api/plan", b"{}", {"Content-Type": "text/plain"})
             self.assertRaises(urllib.error.HTTPError, urllib.request.urlopen, form)
         finally:
