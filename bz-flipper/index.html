@@ -135,7 +135,7 @@ function steps(f) {
 
 function facts(f) {
   const needs = [...new Set([f.needs, ...(f.make ?? []).map(m => m.needs)].filter(Boolean))];
-  return [el("p", {className: "dim small num"}, `Costs ${big(f.coins)}. About ${Math.round(f.chanceOfProfit * 100)}% likely to make money. ` +
+  return [el("p", {className: "dim small num"}, `Players usually buy about ${count(f.demand)} while you're away. Costs ${big(f.coins)}. About ${Math.round(f.chanceOfProfit * 100)}% likely to make money. ` +
       (f.mayLose > 0 ? `If nothing sells and the buy orders halve, you lose ${big(f.mayLose)}.` : "Still makes money if nothing sells and the buy orders halve.")),
     needs.length ? el("p", {className: "small"}, `Needs ${needs.join(", ")}.`) : null].filter(Boolean);
 }
@@ -177,7 +177,8 @@ const ready = () => Promise.all([get("/crafts.json", "recipes"), get("/usual.jso
 function find() {
   const f = Object.fromEntries(new FormData(form));
   show(pick({ products: live.products, crafts: data, coins: f.coins * 1e6, slots: +f.slots, hoursAway: +f.away,
-    tax: f.tax / 100, usual, options: { exclude: skip, minEach: +f.minEach, maxPile: +f.maxPile || Infinity } }));
+    tax: f.tax / 100, usual, options: { exclude: skip, minEach: +f.minEach, maxPile: +f.maxPile || Infinity,
+      maxShare: .25, minWin: .5 } }));
 }
 form.onsubmit = async e => {
   e.preventDefault();

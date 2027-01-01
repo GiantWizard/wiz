@@ -57,6 +57,11 @@ test('no junk: least profit per item and biggest pile', () => {
   const each = 1.3e6 * (1 - .01125) - 2 * 400000.1; assert.ok(f0({ minEach: each * .9 })); assert.equal(f0({ minEach: each * 1.01 }), undefined);
   const f = f0({ maxPile: 200 }); assert.ok(f.n < f0().n && f.parts[0].units <= 200);
 });
+test('never more than your share of what really sells', () => {
+  const f = f0({ maxShare: .25 }); assert.equal(f.demand, 50 * 8); assert.ok(f.n <= 100 && f0().n > 100);
+  const p = base(); p.OUT = OUT({ bought: .2 }); assert.equal(go(p, one, { direct: false, maxShare: .25 }).length, 0); // not even one
+});
+test('least chance of profit', () => { const w = f0().chanceOfProfit; assert.ok(f0({ minWin: w - .1 })); assert.equal(f0({ minWin: .99 }), undefined); });
 test('real data: recipes kept, no forge, usual prices make sense', () => {
   const read = f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')), { crafts } = read('crafts.json'), { items } = read('usual.json');
   assert.ok(crafts.AMALGAMATED_CRIMSONITE_NEW.some(r => r.makes === 40)); assert.equal(crafts.NULL_OVOID[0].needs, 'Enderman Slayer 2');
