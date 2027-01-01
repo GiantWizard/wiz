@@ -221,9 +221,14 @@ class Usual(unittest.TestCase):
     def test_usual_price_is_the_middle_one(self):
         seen, level = {}, lambda p: [{"pricePerUnit": p}]
         for p in (100, 101, 900):
-            usual.look({"X": {"sell_summary": level(p), "buy_summary": level(2 * p)},
-                        "Y": {"sell_summary": level(5) if p == 900 else [], "buy_summary": []}}, seen)
-        self.assertEqual(usual.usual(seen, 3), {"X": [101, 202, 40, 0]})  # beaten twice in 3 looks; Y was hardly ever there
+            usual.look({"X": {"sell_summary": level(p), "buy_summary": level(2 * p), "quick_status": {"buyMovingWeek": p}},
+                        "Y": {"sell_summary": level(5) if p == 900 else [], "buy_summary": [], "quick_status": {"buyMovingWeek": 0}}}, seen)
+        self.assertEqual(usual.usual(seen, 3), {"X": [101, 202, 40, 0, 0]})  # beaten twice in 3 looks; Y was hardly ever there
+
+    def test_one_big_buyer_counts_as_one(self):
+        self.assertEqual(usual.buyers([0] * 179 + [300]), 1)
+        self.assertEqual(usual.buyers([2] * 180), 180)
+        self.assertEqual(usual.buyers([5] * 90), 0)  # not enough to tell
 
 
 class Web(unittest.TestCase):

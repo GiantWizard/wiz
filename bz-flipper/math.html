@@ -45,6 +45,11 @@
   <dl><dt>F</dt><dd>units that reach your untouched order</dd><dt>v</dt><dd>the item's usual trades per hour on that side</dd>
     <dt>R</dt><dd>your share: a random number, measured by replaying orders against recorded prices. It shrinks with more hours, and with more coins for rivals to fight over</dd></dl>
 
+  <p>Each card also shows two things Hypixel doesn't tell you:</p>
+  <div class="f"><span>separate buyers</span> = (Σ x)² / Σ x² &nbsp;&nbsp; <span>hours of sales already listed</span> = L / v</div>
+  <dl><dt>x</dt><dd>units instant-bought in each minute of 3 hours. 300 in one burst count as 1 buyer, not 300</dd><dt>L</dt><dd>units listed within 2% of the lowest offer. Queues call this Little's law</dd></dl>
+  <p>Buyer counts from one night predicted the next day: with under 2, a sell order got nothing in 3 hours 54% of the time; with 16 or more, 18%. The list ahead of you mattered less, because most of it gets undercut anyway.</p>
+
   <h2>3. Why not a Poisson distribution?</h2>
   <p>It's the textbook formula for "how many trades in an hour", and it assumes trades arrive independently. Bazaar trades come in bursts: one player dumps a whole inventory, then nothing. Real 3-hour stretches, for items that usually sell 6 to 150 in that time:</p>
   <table><tr><th>In 3 hours<th>Poisson says<th>1 Jan, night<th>1 Jan, day</tr>
@@ -64,6 +69,8 @@
   <div class="f">S = bid + k (ask − bid), &nbsp; S ≤ <span>usual price if the offer is over 10% above it</span></div>
   <p><i>k</i> is 1 for normal gaps and falls to 0.75 for huge ones held a day, because that's how far they shrank in recordings. This does the job of mean reversion. The full version (Ornstein-Uhlenbeck) was tried as well and changed no results: few items sit far above their usual price.</p>
   <p>Trends aren't used either. Whether a price had been rising or falling for 3 hours, sell orders over the next 3 filled about the same, 45-59%, and the middle price change was zero.</p>
+
+  <p>Craft margins are steadier than they look: of crafts with 30k or more profit each, 96-98% still had at least half of it 3 hours later. When one did shrink, it was the sell price falling about 3 times in 4, not parts getting dearer.</p>
 
   <h2>6. How far past the best price</h2>
   <div class="f"><span>your buy order</span> = bid + 1% (ask − bid) &nbsp;&nbsp; <span>your sell offer</span> = ask − 1% (ask − bid)</div>

@@ -71,5 +71,5 @@ test('real data: recipes kept, no forge, usual prices make sense', () => {
   const read = f => JSON.parse(readFileSync(new URL(f, import.meta.url), 'utf8')), { crafts } = read('crafts.json'), { items } = read('usual.json');
   assert.ok(crafts.AMALGAMATED_CRIMSONITE_NEW.some(r => r.makes === 40)); assert.equal(crafts.NULL_OVOID[0].needs, 'Enderman Slayer 2');
   assert.ok(crafts.ENCHANTMENT_ULTIMATE_BOBBIN_TIME_3); assert.equal(crafts.REFINED_DIAMOND, undefined); // forge only
-  assert.ok(Object.keys(items).length > 1500); for (const v of Object.values(items)) assert.ok(v.length === 4 && v.every(x => x >= 0) && (v[0] || v[1]));
+  assert.ok(Object.keys(items).length > 1500); for (const v of Object.values(items)) assert.ok(v.length === 5 && v.every(x => x >= 0) && (v[0] || v[1]));
 });

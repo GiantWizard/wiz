@@ -131,6 +131,15 @@ function turn(f) {
   return times < .2 ? "Sell offers here are rarely undercut. " : `Sell offers here are undercut about ${times < 10 ? times : Math.round(times)} times an hour, with about ${count(sold / times)} sold in between. `;
 }
 
+// One buyer taking 300 is a worse sign than 30 buyers taking 10 each.
+function crowd(f) {
+  const b = usual?.[f.item]?.[4], away = +form.elements.away.value, book = live.products[f.item].buy_summary;
+  const ahead = book.filter(x => x.pricePerUnit <= book[0].pricePerUnit * 1.02).reduce((a, x) => a + x.amount, 0), hours = ahead / (f.demand / away);
+  return el("p", {className: b && b < 4 ? "warn small" : "dim small"},
+    (b ? `About ${count(b)} separate buyer${Math.round(b) == 1 ? "" : "s"} every 3 hours${b < 4 ? ", so it may well sell nothing" : ""}. ` : "") +
+    `${count(ahead)} already listed near this price, ${hours < 1 ? "under an hour" : `about ${count(hours)} hour${Math.round(hours) == 1 ? "" : "s"}`} of sales.`);
+}
+
 function steps(f) {
   const split = p => { const most = p.item.startsWith("ENCHANTMENT_") ? 256 : ORDER; return p.units > most ? `(${Math.ceil(p.units / most)} orders)` : ""; };
   return [
@@ -146,7 +155,7 @@ function facts(f) {
   const needs = [...new Set([f.needs, ...(f.make ?? []).map(m => m.needs)].filter(Boolean))];
   return [el("p", {className: "dim small num"}, `Players usually buy about ${count(f.demand)} while you're away. ${turn(f)}Costs ${big(f.coins)}. About ${Math.round(f.chanceOfProfit * 100)}% likely to make money. ` +
       (f.mayLose > 0 ? `If nothing sells and the buy orders halve, you lose ${big(f.mayLose)}.` : "Still makes money if nothing sells and the buy orders halve.")),
-    needs.length ? el("p", {className: "small"}, `Needs ${needs.join(", ")}.`) : null].filter(Boolean);
+    crowd(f), needs.length ? el("p", {className: "small"}, `Needs ${needs.join(", ")}.`) : null].filter(Boolean);
 }
 
 function skipButton(f) {
